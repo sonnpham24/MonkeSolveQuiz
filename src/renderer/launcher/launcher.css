@@ -47,6 +47,46 @@ body {
   font-weight: 500;
 }
 
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-app);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color var(--m-in) var(--ease),
+    border-color var(--m-in) var(--ease),
+    background-color var(--m-in) var(--ease);
+}
+
+.update-pill:hover {
+  color: var(--ink);
+  border-color: var(--hairline-strong);
+}
+
+.update-pill[data-state="downloaded"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.update-pill[data-state="downloading"],
+.update-pill[data-state="checking"] {
+  border-color: var(--accent-soft);
+  color: var(--accent);
+}
+
 .studio {
   flex: 1;
   padding: 14px var(--s-4);

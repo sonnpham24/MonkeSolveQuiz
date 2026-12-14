@@ -239,6 +239,11 @@ class WindowManager {
     }
   }
 
+  sendLauncherUpdaterState(state) {
+    if (!this.launcherWindow || this.launcherWindow.isDestroyed()) return;
+    this.launcherWindow.webContents.send('updater:status', state);
+  }
+
   destroyAll() {
     for (const win of [this.selectorWindow, this.overlayWindow, this.launcherWindow]) {
       if (win && !win.isDestroyed()) {

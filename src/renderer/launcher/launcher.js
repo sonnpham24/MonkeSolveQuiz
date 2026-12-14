@@ -23,12 +23,15 @@ const el = {
   hkMove: document.getElementById('hkMove'),
   hotkeyHint: document.getElementById('hotkeyHint'),
   previewOverlay: document.getElementById('previewOverlay'),
+  versionBadge: document.getElementById('versionBadge'),
+  updateBtn: document.getElementById('updateBtn'),
   startError: document.getElementById('startError'),
   startBtn: document.getElementById('startBtn'),
 };
 
 let currentConfig = null;
 let previewCorner = 'tl';
+let updaterState = { status: 'idle' };
 
 function formatAcceleratorLabel(acc) {
   return (acc || '').replace(/CommandOrControl/g, 'Ctrl');
@@ -240,7 +243,38 @@ el.startBtn.addEventListener('click', async () => {
   }
 });
 
+function renderUpdaterState(state) {
+  if (!state) return;
+  updaterState = state;
+  if (state.currentVersion) {
+    el.versionBadge.textContent = `v${state.currentVersion}`;
+  }
+  el.updateBtn.dataset.state = state.status || 'idle';
+  if (state.status === 'downloaded') {
+    el.updateBtn.textContent = `Cập nhật v${state.nextVersion || 'mới'}`;
+  } else if (state.status === 'downloading' || state.status === 'checking' || state.status === 'up-to-date' || state.status === 'error' || state.status === 'dev-mode') {
+    el.updateBtn.textContent = state.message || 'Kiểm tra cập nhật';
+  } else {
+    el.updateBtn.textContent = 'Kiểm tra cập nhật';
+  }
+}
+
+el.updateBtn.addEventListener('click', async () => {
+  if (!window.monkeLauncher) return;
+  if (updaterState.status === 'downloaded') {
+    await window.monkeLauncher.installUpdate();
+    return;
+  }
+  const next = await window.monkeLauncher.checkUpdates();
+  renderUpdaterState(next);
+});
+
 updatePreview();
 if (window.monkeLauncher) {
   window.monkeLauncher.getConfig().then(renderConfig);
+  window.monkeLauncher.getVersion().then((ver) => {
+    if (ver) el.versionBadge.textContent = `v${ver}`;
+  });
+  window.monkeLauncher.getUpdaterState().then(renderUpdaterState);
+  window.monkeLauncher.onUpdaterStatus(renderUpdaterState);
 }

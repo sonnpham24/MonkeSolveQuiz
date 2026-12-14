@@ -1,12 +1,19 @@
 {
   "name": "monke-solve-quiz",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stealth desktop quiz assistant that reads questions from your screen and shows answers in a low-opacity overlay.",
   "main": "src/main/main.js",
   "scripts": {
     "start": "node -e \"const e={...process.env};delete e.ELECTRON_RUN_AS_NODE;require('child_process').spawn(require('electron'),['.'],{stdio:'inherit',env:e}).on('exit',c=>process.exit(c??0))\"",
     "test": "node --test tests/*.test.js",
-    "lint:copy": "node .agents/skills/design-taste-frontend/scripts/copy-lint.mjs src/renderer/launcher/index.html --kind software"
+    "lint:copy": "node .agents/skills/design-taste-frontend/scripts/copy-lint.mjs src/renderer/launcher/index.html --kind software",
+    "icon": "node scripts/generate-icon.js",
+    "prepack": "node scripts/generate-icon.js",
+    "pack": "electron-builder --dir",
+    "predist": "node scripts/generate-icon.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "prerelease": "node scripts/generate-icon.js",
+    "release": "electron-builder --win nsis --publish always"
   },
   "keywords": [
     "electron",
@@ -15,8 +22,49 @@
     "gemini"
   ],
   "license": "MIT",
+  "dependencies": {
+    "electron-updater": "^6.8.3"
+  },
   "devDependencies": {
-    "electron": "^35.1.5"
+    "electron": "^35.1.5",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "appId": "com.monkesolvequiz.app",
+    "productName": "MonkeSolveQuiz",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MonkeSolveQuiz"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "sonnpham24",
+        "repo": "MonkeSolveQuiz"
+      }
+    ]
   }
 }
-

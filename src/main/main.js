@@ -20,6 +20,14 @@ const { HotkeyManager } = require('./hotkeyManager');
 const { TrayManager, createMonkeyPngBuffer } = require('./trayManager');
 const { WindowManager } = require('./windowManager');
 const { AppStateController } = require('./appState');
+const { UpdaterManager } = require('./updaterManager');
+
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch {
+  autoUpdater = null;
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -61,10 +69,23 @@ if (!gotLock) {
       clipboard,
     });
 
+    const updaterManager = new UpdaterManager({
+      autoUpdater,
+      isPackaged: app.isPackaged,
+      currentVersion: app.getVersion(),
+      getMode: () => controller?.mode || 'setup',
+      onStatus: (state) => windowManager.sendLauncherUpdaterState(state),
+    });
+    updaterManager.init();
+
     ipcMain.handle('config:get', () => controller.getConfig());
     ipcMain.handle('config:save', (_e, patch) => controller.updateConfig(patch));
     ipcMain.handle('solver:test-key', (_e, { apiKey, model }) => testApiKey({ apiKey, model }));
     ipcMain.handle('app:start-active', () => controller.startActive());
+    ipcMain.handle('app:get-version', () => app.getVersion());
+    ipcMain.handle('updater:get-state', () => updaterManager.getState());
+    ipcMain.handle('updater:check', () => updaterManager.checkForUpdates(true));
+    ipcMain.handle('updater:install', () => updaterManager.installUpdate());
     ipcMain.handle('app:get-displays', () => {
       const primary = screen.getPrimaryDisplay();
       return {
@@ -126,6 +147,9 @@ if (!gotLock) {
     }
 
     windowManager.showLauncher();
+    if (app.isPackaged) {
+      updaterManager.checkForUpdates(false);
+    }
   });
 
   app.on('window-all-closed', () => {

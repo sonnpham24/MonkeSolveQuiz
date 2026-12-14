@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { createMonkeyPngBuffer } = require('../src/main/trayManager');
+const { createIcoBuffer } = require('../scripts/generate-icon');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -60,5 +61,14 @@ test('createMonkeyPngBuffer emits valid 24x24 and 64x64 PNG icons', () => {
     assert.equal(png.readUInt32BE(16), size);
     assert.equal(png.readUInt32BE(20), size);
   }
+});
+
+test('createIcoBuffer produces a valid multi-size Windows ICO header and entries', () => {
+  const ico = createIcoBuffer([16, 32, 48, 256]);
+  assert.equal(ico.readUInt16LE(0), 0); // reserved
+  assert.equal(ico.readUInt16LE(2), 1); // type ICO
+  assert.equal(ico.readUInt16LE(4), 4); // 4 images
+  assert.equal(ico.readUInt8(6), 16);
+  assert.equal(ico.readUInt8(6 + 16 * 3), 0); // 256px encoded as 0 in ICO spec
 });
 
