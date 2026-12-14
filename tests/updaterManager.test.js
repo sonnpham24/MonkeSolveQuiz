@@ -109,3 +109,15 @@ test('package.json GitHub publish config sets releaseType to release so CI does 
   assert.equal(pkg.build.publish[0].releaseType, 'release');
 });
 
+test('release workflow builds with dist and publishes one atomic release with exe, blockmap, and latest.yml', () => {
+  const workflowPath = path.join(__dirname, '..', '.github', 'workflows', 'release.yml');
+  const yml = fs.readFileSync(workflowPath, 'utf8');
+  assert.match(yml, /run:\s*npm run dist/);
+  assert.doesNotMatch(yml, /npm run release/);
+  assert.match(yml, /MonkeSolveQuiz Setup \$version\.exe/);
+  assert.match(yml, /MonkeSolveQuiz-Setup-\$version\.exe/);
+  assert.match(yml, /gh release create/);
+  assert.match(yml, /latest\.yml/);
+  assert.match(yml, /\.blockmap/);
+});
+

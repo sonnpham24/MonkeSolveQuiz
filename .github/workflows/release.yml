@@ -28,8 +28,34 @@ jobs:
       - name: Run automated tests
         run: npm test
 
-      - name: Build and publish Windows NSIS release
+      - name: Build Windows NSIS installer and update metadata
+        run: npm run dist
+
+      - name: Publish single atomic GitHub release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run release
+        run: |
+          $version = node -p "require('./package.json').version"
+          $tag = "v$version"
+          $srcExe = "dist/MonkeSolveQuiz Setup $version.exe"
+          $srcMap = "$srcExe.blockmap"
+          $exe = "dist/MonkeSolveQuiz-Setup-$version.exe"
+          $blockmap = "$exe.blockmap"
+          $yml = "dist/latest.yml"
+          foreach ($f in @($srcExe, $srcMap, $yml)) {
+            if (-not (Test-Path $f)) { throw "Missing build artifact: $f" }
+          }
+          Move-Item -Force $srcExe $exe
+          Move-Item -Force $srcMap $blockmap
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag 2>&1 | Out-Null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($exists) {
+            gh release upload $tag $exe $blockmap $yml --clobber
+          } else {
+            gh release create $tag $exe $blockmap $yml --title $version --generate-notes --target "${{ github.sha }}"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
