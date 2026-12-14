@@ -199,3 +199,50 @@ test('AppStateController saves overlay bounds when locking after drag', () => {
   assert.equal(persisted.corner, 'custom');
   assert.equal(launcherConfigs.at(-1).overlay.x, 888);
 });
+
+test('AppStateController caches config, prewarms workers on startActive, and toggles F6 while F5 solves', async () => {
+  const h = createHarness();
+  let loadCalls = 0;
+  const origLoad = h.configStore.load;
+  h.configStore.load = () => {
+    loadCalls += 1;
+    return origLoad();
+  };
+
+  let capturePrewarmed = 0;
+  let clickPrewarmed = 0;
+  let resolveCapture = null;
+  let clickRunning = false;
+
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: {
+      prewarm: async () => { capturePrewarmed += 1; return true; },
+      capture: () => new Promise((r) => { resolveCapture = r; }),
+    },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'C. Mars' }) },
+    autoClickEngine: {
+      prewarm: async () => { clickPrewarmed += 1; return true; },
+      getState: () => ({ running: clickRunning, clicks: 0, error: null }),
+      toggle: async () => { clickRunning = !clickRunning; return clickRunning; },
+      stop: () => { clickRunning = false; return true; },
+    },
+  });
+
+  ctrl.startActive();
+  assert.equal(capturePrewarmed, 1);
+  assert.equal(clickPrewarmed, 1);
+  assert.equal(loadCalls, 1);
+
+  const solvePromise = ctrl.solveCurrentScreen();
+  assert.equal(loadCalls, 1);
+
+  // User presses F6 immediately while F5 is waiting for capture/solver
+  await ctrl.toggleAutoClick();
+  assert.equal(clickRunning, true);
+
+  resolveCapture(Buffer.from('img'));
+  await solvePromise;
+  assert.equal(h.overlayStates.at(-1).text, 'C. Mars');
+  assert.equal(loadCalls, 1);
+});

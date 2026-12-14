@@ -35,6 +35,7 @@ if (!gotLock) {
   app.quit();
 } else {
   let controller = null;
+  let captureService = null;
   let windowManager = null;
   let hotkeyManager = null;
   let trayManager = null;
@@ -51,7 +52,7 @@ if (!gotLock) {
       filePath: path.join(app.getPath('userData'), 'config.json'),
       safeStorage,
     });
-    const captureService = new CaptureService({ desktopCapturer, screen });
+    captureService = new CaptureService({ desktopCapturer, screen });
     hotkeyManager = new HotkeyManager(globalShortcut);
     trayManager = new TrayManager({ Tray, Menu, nativeImage, app });
     windowManager = new WindowManager({
@@ -198,6 +199,7 @@ if (!gotLock) {
   });
 
   app.on('will-quit', () => {
+    captureService?.dispose();
     autoClickEngine?.dispose();
     hotkeyManager?.unregisterAll();
     trayManager?.destroy();

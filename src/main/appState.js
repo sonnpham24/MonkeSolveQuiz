@@ -15,6 +15,7 @@ class AppStateController {
     this.hotkeysPaused = false;
     this.inFlightAbort = null;
     this.solveSeq = 0;
+    this.cachedConfig = null;
     this.lastOverlayState = {
       status: 'idle',
       text: 'Sẵn sàng',
@@ -24,11 +25,15 @@ class AppStateController {
   }
 
   getConfig() {
-    return this.configStore.load();
+    if (!this.cachedConfig) {
+      this.cachedConfig = this.configStore.load();
+    }
+    return this.cachedConfig;
   }
 
   updateConfig(patch) {
     const next = this.configStore.save(patch);
+    this.cachedConfig = next;
     this.windowManager.applyOverlayConfig(next.overlay);
     if (!this.hotkeysPaused) {
       if (this.mode === 'active') {
@@ -106,6 +111,8 @@ class AppStateController {
     const hotkeyResult = this.registerActiveHotkeys(config);
     this.trayManager.ensureCreated(this.getTrayHandlers());
     this.refreshTray();
+    this.captureService?.prewarm?.().catch?.(() => {});
+    this.autoClickEngine?.prewarm?.().catch?.(() => {});
 
     if (!hotkeyResult.ok) {
       const failedNames = hotkeyResult.failures.map((f) => f.accelerator).join(', ');
@@ -213,6 +220,7 @@ class AppStateController {
 
   saveOverlayPosition(x, y) {
     const next = this.configStore.save({ overlay: { corner: 'custom', x, y } });
+    this.cachedConfig = next;
     this.windowManager.sendLauncherConfig?.(next);
     return next.overlay;
   }

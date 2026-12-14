@@ -1,6 +1,6 @@
 {
   "name": "monke-solve-quiz",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Stealth desktop quiz assistant that reads questions from your screen and shows answers in a low-opacity overlay.",
   "main": "src/main/main.js",
   "scripts": {

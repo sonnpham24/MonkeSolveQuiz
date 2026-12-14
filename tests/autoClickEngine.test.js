@@ -92,3 +92,27 @@ test('AutoClickEngine rejects invalid config without spawning worker', async () 
   assert.match(engine.getState().error, /CPS/);
 });
 
+test('AutoClickEngine prewarm compiles early and recovers if first boot errors', async () => {
+  let attempt = 0;
+  let secondMock = null;
+  const engine = new AutoClickEngine({
+    createTransport: () => {
+      attempt += 1;
+      const mock = createMockTransport();
+      if (attempt === 1) {
+        queueMicrotask(() => mock.emitError('transient boot error'));
+      } else {
+        secondMock = mock;
+      }
+      return mock.transport;
+    },
+  });
+
+  assert.equal(await engine.prewarm(), false);
+
+  const startPromise = engine.start(DEFAULT_AUTO_CLICK_CONFIG);
+  secondMock.emitLine('READY');
+  assert.equal(await startPromise, true);
+  assert.deepEqual(secondMock.sent, ['START 10 0 0 0 0 0']);
+});
+
