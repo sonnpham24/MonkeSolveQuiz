@@ -1,0 +1,133 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  parseSolverResponse,
+  buildGeminiPayload,
+  solveQuizImage,
+  testApiKey,
+  formatHttpError,
+} = require('../src/main/geminiSolver');
+
+test('parseSolverResponse handles all 5 question types accurately', () => {
+  const single = parseSolverResponse('{"status":"ok","type":"single_choice","answer":"B. Titan"}');
+  assert.deepEqual(single, { status: 'ok', type: 'single_choice', answer: 'B. Titan' });
+
+  const multi = parseSolverResponse('```json\n{"status":"ok","type":"multi_choice","answer":"A. Oxygen | C. Nitrogen"}\n```');
+  assert.deepEqual(multi, { status: 'ok', type: 'multi_choice', answer: 'A. Oxygen | C. Nitrogen' });
+
+  const fill = parseSolverResponse('{"status":"ok","type":"fill_blank","answer":"Photosynthesis"}');
+  assert.deepEqual(fill, { status: 'ok', type: 'fill_blank', answer: 'Photosynthesis' });
+
+  const ordering = parseSolverResponse('Here is the JSON: {"status":"ok","type":"ordering","answer":"A, D, C, B"}');
+  assert.deepEqual(ordering, { status: 'ok', type: 'ordering', answer: 'A, D, C, B' });
+
+  const numeric = parseSolverResponse('{"status":"ok","type":"numeric","answer":30}');
+  assert.deepEqual(numeric, { status: 'ok', type: 'numeric', answer: '30' });
+});
+
+test('parseSolverResponse handles no_question and plain text fallback', () => {
+  const none = parseSolverResponse('{"status":"no_question","type":"none","answer":"Không thấy câu hỏi"}');
+  assert.equal(none.status, 'no_question');
+  assert.equal(none.answer, 'Không thấy câu hỏi');
+
+  const plain = parseSolverResponse('C. Hà Nội');
+  assert.equal(plain.status, 'ok');
+  assert.equal(plain.answer, 'C. Hà Nội');
+
+  const empty = parseSolverResponse('   ');
+  assert.equal(empty.status, 'error');
+});
+
+test('buildGeminiPayload configures search grounding and flash thinking budget cleanly', () => {
+  const withSearch = buildGeminiPayload({
+    imageBase64: 'abc',
+    model: 'gemini-2.5-flash',
+    useSearchGrounding: true,
+  });
+  assert.deepEqual(withSearch.tools, [{ google_search: {} }]);
+  assert.equal(withSearch.generationConfig.responseMimeType, undefined);
+  assert.deepEqual(withSearch.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+
+  const withoutSearchPro = buildGeminiPayload({
+    imageBase64: 'abc',
+    model: 'gemini-2.5-pro',
+    useSearchGrounding: false,
+  });
+  assert.equal(withoutSearchPro.tools, undefined);
+  assert.equal(withoutSearchPro.generationConfig.responseMimeType, 'application/json');
+  assert.equal(withoutSearchPro.generationConfig.thinkingConfig, undefined);
+});
+
+test('solveQuizImage sends request and parses mocked Gemini response', async () => {
+  let capturedUrl = '';
+  const mockFetch = async (url) => {
+    capturedUrl = url;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: '{"status":"ok","type":"single_choice","answer":"B. Titan"}' }],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const result = await solveQuizImage({
+    apiKey: 'secret-key',
+    model: 'gemini-2.5-flash',
+    imageBuffer: Buffer.from('fake-jpeg'),
+    fetchFn: mockFetch,
+  });
+
+  assert.match(capturedUrl, /gemini-2\.5-flash:generateContent/);
+  assert.equal(result.answer, 'B. Titan');
+});
+
+test('solveQuizImage throws formatted errors on HTTP failure or missing inputs', async () => {
+  await assert.rejects(
+    () => solveQuizImage({ apiKey: '', imageBuffer: Buffer.from('x') }),
+    /Chưa nhập API key/
+  );
+  await assert.rejects(
+    () => solveQuizImage({ apiKey: 'k', imageBuffer: Buffer.alloc(0) }),
+    /Ảnh chụp màn hình trống/
+  );
+
+  const mock429 = async () => ({
+    ok: false,
+    status: 429,
+    json: async () => ({ error: { message: 'Quota exceeded' } }),
+  });
+  await assert.rejects(
+    () => solveQuizImage({ apiKey: 'k', imageBuffer: Buffer.from('x'), fetchFn: mock429 }),
+    /429/
+  );
+  assert.match(formatHttpError(401), /API key sai/);
+});
+
+test('testApiKey checks model endpoint health', async () => {
+  const okRes = await testApiKey({
+    apiKey: 'good-key',
+    model: 'gemini-2.5-flash',
+    fetchFn: async () => ({ ok: true }),
+  });
+  assert.equal(okRes.ok, true);
+
+  const badRes = await testApiKey({
+    apiKey: 'bad-key',
+    model: 'gemini-2.5-flash',
+    fetchFn: async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { message: 'API key not valid' } }),
+    }),
+  });
+  assert.equal(badRes.ok, false);
+  assert.match(badRes.message, /không hợp lệ/);
+});
+

@@ -1,0 +1,172 @@
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_CONFIG = Object.freeze({
+  apiKey: '',
+  model: 'gemini-2.5-flash',
+  useSearchGrounding: true,
+  captureMode: 'fullscreen',
+  captureRegion: null,
+  overlay: {
+    x: 32,
+    y: 32,
+    opacity: 0.30,
+    fontSize: 14,
+    maxWidth: 320,
+    excludeFromCapture: true,
+    autoCopy: true,
+  },
+  hotkeys: {
+    solve: 'CommandOrControl+Shift+Space',
+    toggleVisibility: 'CommandOrControl+Shift+H',
+    toggleMove: 'CommandOrControl+Shift+M',
+  },
+});
+
+function clamp(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function normalizeHotkey(value, fallback) {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
+function normalizeRegion(region) {
+  if (!region || typeof region !== 'object') return null;
+  const x = Number(region.x);
+  const y = Number(region.y);
+  const width = Number(region.width);
+  const height = Number(region.height);
+  if (![x, y, width, height].every(Number.isFinite) || width < 24 || height < 24) {
+    return null;
+  }
+  return {
+    displayId: region.displayId ?? null,
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+}
+
+function sanitizeConfig(raw = {}) {
+  const overlayRaw = raw.overlay && typeof raw.overlay === 'object' ? raw.overlay : {};
+  const hotkeysRaw = raw.hotkeys && typeof raw.hotkeys === 'object' ? raw.hotkeys : {};
+  const region = normalizeRegion(raw.captureRegion);
+  const captureMode = raw.captureMode === 'region' && region ? 'region' : 'fullscreen';
+
+  return {
+    apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : DEFAULT_CONFIG.apiKey,
+    model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : DEFAULT_CONFIG.model,
+    useSearchGrounding: typeof raw.useSearchGrounding === 'boolean'
+      ? raw.useSearchGrounding
+      : DEFAULT_CONFIG.useSearchGrounding,
+    captureMode,
+    captureRegion: region,
+    overlay: {
+      x: Math.round(clamp(overlayRaw.x, -10000, 10000, DEFAULT_CONFIG.overlay.x)),
+      y: Math.round(clamp(overlayRaw.y, -10000, 10000, DEFAULT_CONFIG.overlay.y)),
+      opacity: Number(clamp(overlayRaw.opacity, 0.1, 0.95, DEFAULT_CONFIG.overlay.opacity).toFixed(2)),
+      fontSize: Math.round(clamp(overlayRaw.fontSize, 11, 24, DEFAULT_CONFIG.overlay.fontSize)),
+      maxWidth: Math.round(clamp(overlayRaw.maxWidth, 180, 560, DEFAULT_CONFIG.overlay.maxWidth)),
+      excludeFromCapture: typeof overlayRaw.excludeFromCapture === 'boolean'
+        ? overlayRaw.excludeFromCapture
+        : DEFAULT_CONFIG.overlay.excludeFromCapture,
+      autoCopy: typeof overlayRaw.autoCopy === 'boolean'
+        ? overlayRaw.autoCopy
+        : DEFAULT_CONFIG.overlay.autoCopy,
+    },
+    hotkeys: {
+      solve: normalizeHotkey(hotkeysRaw.solve, DEFAULT_CONFIG.hotkeys.solve),
+      toggleVisibility: normalizeHotkey(hotkeysRaw.toggleVisibility, DEFAULT_CONFIG.hotkeys.toggleVisibility),
+      toggleMove: normalizeHotkey(hotkeysRaw.toggleMove, DEFAULT_CONFIG.hotkeys.toggleMove),
+    },
+  };
+}
+
+function mergeConfig(base, patch) {
+  return sanitizeConfig({
+    ...base,
+    ...patch,
+    overlay: {
+      ...(base.overlay || {}),
+      ...((patch && patch.overlay) || {}),
+    },
+    hotkeys: {
+      ...(base.hotkeys || {}),
+      ...((patch && patch.hotkeys) || {}),
+    },
+  });
+}
+
+class ConfigStore {
+  constructor({ filePath, safeStorage = null }) {
+    this.filePath = filePath;
+    this.safeStorage = safeStorage;
+  }
+
+  canEncrypt() {
+    try {
+      return Boolean(this.safeStorage && this.safeStorage.isEncryptionAvailable());
+    } catch {
+      return false;
+    }
+  }
+
+  decryptApiKey(stored) {
+    if (stored.encryptedApiKey && this.canEncrypt()) {
+      try {
+        const buf = Buffer.from(stored.encryptedApiKey, 'base64');
+        return this.safeStorage.decryptString(buf);
+      } catch {
+        return '';
+      }
+    }
+    return typeof stored.apiKey === 'string' ? stored.apiKey : '';
+  }
+
+  load() {
+    try {
+      if (!fs.existsSync(this.filePath)) {
+        return sanitizeConfig();
+      }
+      const rawText = fs.readFileSync(this.filePath, 'utf8');
+      const parsed = JSON.parse(rawText);
+      const apiKey = this.decryptApiKey(parsed);
+      return sanitizeConfig({ ...parsed, apiKey });
+    } catch {
+      return sanitizeConfig();
+    }
+  }
+
+  save(patch) {
+    const current = this.load();
+    const next = mergeConfig(current, patch);
+    const toPersist = { ...next };
+
+    if (next.apiKey && this.canEncrypt()) {
+      const encrypted = this.safeStorage.encryptString(next.apiKey);
+      toPersist.encryptedApiKey = Buffer.from(encrypted).toString('base64');
+      delete toPersist.apiKey;
+    }
+
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    const tmpPath = `${this.filePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(toPersist, null, 2), 'utf8');
+    fs.renameSync(tmpPath, this.filePath);
+    return next;
+  }
+}
+
+module.exports = {
+  DEFAULT_CONFIG,
+  ConfigStore,
+  sanitizeConfig,
+  mergeConfig,
+  normalizeRegion,
+};
+

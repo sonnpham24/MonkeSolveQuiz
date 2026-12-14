@@ -1,0 +1,138 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { AppStateController } = require('../src/main/appState');
+const { DEFAULT_CONFIG, mergeConfig } = require('../src/main/configStore');
+
+function createHarness(initialOverrides = {}) {
+  let stored = mergeConfig(DEFAULT_CONFIG, { apiKey: 'test-key', ...initialOverrides });
+  const events = [];
+  const overlayStates = [];
+  const clipboardWrites = [];
+
+  const configStore = {
+    load: () => stored,
+    save: (patch) => {
+      stored = mergeConfig(stored, patch);
+      return stored;
+    },
+  };
+
+  const windowManager = {
+    hideLauncher: () => events.push('hideLauncher'),
+    showLauncher: () => events.push('showLauncher'),
+    showOverlay: (cfg) => events.push(['showOverlay', cfg.excludeFromCapture]),
+    hideOverlay: () => events.push('hideOverlay'),
+    applyOverlayConfig: (cfg) => events.push(['applyOverlayConfig', cfg]),
+    setOverlayLocked: (locked) => events.push(['setOverlayLocked', locked]),
+    sendOverlayState: (state) => overlayStates.push(state),
+  };
+
+  const hotkeyManager = {
+    registerAll: () => ({ ok: true, failures: [] }),
+    unregisterAll: () => events.push('unregisterAll'),
+  };
+
+  const trayManager = {
+    ensureCreated: () => events.push('trayCreated'),
+    refresh: (s) => events.push(['trayRefresh', s]),
+  };
+
+  const clipboard = {
+    writeText: (txt) => clipboardWrites.push(txt),
+  };
+
+  return { events, overlayStates, clipboardWrites, configStore, windowManager, hotkeyManager, trayManager, clipboard };
+}
+
+test('AppStateController blocks startActive when API key is missing', () => {
+  const h = createHarness({ apiKey: '' });
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'A' }) },
+  });
+
+  const res = ctrl.startActive();
+  assert.equal(res.ok, false);
+  assert.equal(ctrl.mode, 'setup');
+});
+
+test('AppStateController auto-copies solved answer and toggles unlock/visibility', async () => {
+  const h = createHarness();
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: { solveQuizImage: async () => ({ status: 'ok', type: 'single_choice', answer: 'B. Titan' }) },
+  });
+
+  assert.equal(ctrl.startActive().ok, true);
+  assert.equal(ctrl.mode, 'active');
+
+  await ctrl.solveCurrentScreen();
+  assert.deepEqual(h.clipboardWrites, ['B. Titan']);
+  assert.equal(h.overlayStates.at(-1).text, 'B. Titan');
+  assert.equal(h.overlayStates.at(-1).status, 'answered');
+
+  assert.equal(ctrl.toggleOverlayUnlock(), true);
+  assert.equal(h.overlayStates.at(-1).unlocked, true);
+
+  assert.equal(ctrl.toggleOverlayVisibility(), false);
+  assert.ok(h.events.includes('hideOverlay'));
+
+  ctrl.openSetup();
+  assert.equal(ctrl.mode, 'setup');
+  assert.ok(h.events.includes('unregisterAll'));
+  assert.ok(h.events.includes('showLauncher'));
+});
+
+test('AppStateController aborts earlier solve when triggered again mid-flight', async () => {
+  const h = createHarness();
+  let callIndex = 0;
+  let notifyFirstSolverEntered = null;
+  const firstEntered = new Promise((r) => { notifyFirstSolverEntered = r; });
+
+  const solver = {
+    solveQuizImage: ({ signal }) => new Promise((resolve, reject) => {
+      const idx = ++callIndex;
+      if (idx === 1) {
+        notifyFirstSolverEntered();
+        signal.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      } else {
+        resolve({ status: 'ok', type: 'numeric', answer: '30' });
+      }
+    }),
+  };
+
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver,
+  });
+
+  ctrl.startActive();
+  const first = ctrl.solveCurrentScreen();
+  await firstEntered;
+  const second = ctrl.solveCurrentScreen();
+  await Promise.all([first, second]);
+
+  assert.deepEqual(h.clipboardWrites, ['30']);
+  assert.equal(h.overlayStates.at(-1).text, '30');
+});
+
+test('AppStateController does not auto-copy on no_question or when autoCopy is disabled', async () => {
+  const h = createHarness({ overlay: { autoCopy: false } });
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'Paris' }) },
+  });
+
+  ctrl.startActive();
+  await ctrl.solveCurrentScreen();
+  assert.deepEqual(h.clipboardWrites, []);
+});

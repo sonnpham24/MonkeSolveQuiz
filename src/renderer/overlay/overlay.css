@@ -1,0 +1,84 @@
+html,
+body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+.overlay-card {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  background: rgba(20, 21, 25, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: var(--overlay-opacity, 0.30);
+  transition: opacity var(--m-in) var(--ease), border-color var(--m-in) var(--ease);
+}
+
+.overlay-card[data-unlocked="true"] {
+  opacity: 0.92;
+  border-color: var(--accent);
+  pointer-events: auto;
+}
+
+.overlay-card[data-status="error"] {
+  border-color: rgba(224, 108, 101, 0.7);
+}
+
+.drag-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--hairline);
+  cursor: move;
+}
+
+.drag-bar[hidden] {
+  display: none;
+}
+
+.drag-label {
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.lock-btn {
+  border: 1px solid var(--hairline);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.answer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.monkey-dot {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.answer-text {
+  font-size: var(--overlay-font-size, 14px);
+  line-height: 1.38;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.overlay-card[data-status="solving"] .answer-text {
+  color: var(--accent);
+}
+
+.overlay-card[data-status="error"] .answer-text {
+  color: #f4a4a0;
+}
+

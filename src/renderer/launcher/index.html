@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Trợ lý giải quiz ẩn danh đọc câu hỏi trên màn hình và hiện đáp án mờ.">
+  <meta name="theme-color" content="#141519">
+  <title>MonkeSolveQuiz: Giải quiz ẩn danh trên màn hình</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="monkey-logo" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Logo chú khỉ MonkeSolveQuiz">
+          <circle cx="6.5" cy="15.5" r="4" fill="#e89a3c"/>
+          <circle cx="25.5" cy="15.5" r="4" fill="#e89a3c"/>
+          <circle cx="16" cy="16" r="10.5" fill="#23262f" stroke="#e89a3c" stroke-width="1.8"/>
+          <ellipse cx="16" cy="19.5" rx="6.8" ry="4.8" fill="#e89a3c"/>
+          <circle cx="12.5" cy="13.2" r="1.5" fill="#f3f4f6"/>
+          <circle cx="19.5" cy="13.2" r="1.5" fill="#f3f4f6"/>
+          <path d="M13.8 19.8 Q16 21.6 18.2 19.8" fill="none" stroke="#141519" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <div class="brand-text">
+          <h1>MonkeSolveQuiz</h1>
+          <p class="subtitle">Đọc câu hỏi từ màn hình và hiện đáp án mờ trên overlay.</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="panel" aria-labelledby="sec-ai">
+        <div class="panel-head">
+          <h2 id="sec-ai">Bộ giải AI</h2>
+          <span class="hint">Gemini Vision</span>
+        </div>
+
+        <div class="field">
+          <label for="apiKeyInput">Gemini API key</label>
+          <div class="input-row">
+            <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
+            <button id="toggleKeyBtn" type="button" class="btn btn--secondary" aria-label="Hiện hoặc ẩn API key">Hiện</button>
+            <button id="testKeyBtn" type="button" class="btn btn--secondary">Kiểm tra</button>
+          </div>
+          <p id="keyStatus" class="status-line" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="grid-two">
+          <div class="field">
+            <label for="modelSelect">Model ưu tiên</label>
+            <select id="modelSelect">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh, free tier)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (siêu nhanh)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (suy luận sâu)</option>
+            </select>
+          </div>
+          <div class="field toggle-field">
+            <label class="toggle" for="searchGroundingToggle">
+              <input id="searchGroundingToggle" type="checkbox" checked>
+              <span>Tra cứu Google Search khi giải</span>
+            </label>
+            <p class="field-note">Giúp kiểm chứng câu hỏi kiến thức thời sự.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sec-capture">
+        <div class="panel-head">
+          <h2 id="sec-capture">Vùng chụp màn hình</h2>
+          <span id="regionSummary" class="hint">Toàn màn hình</span>
+        </div>
+
+        <div class="radio-row" role="radiogroup" aria-label="Chế độ chụp màn hình">
+          <label class="chip">
+            <input id="modeFullscreen" type="radio" name="captureMode" value="fullscreen" checked>
+            <span>Toàn màn hình</span>
+          </label>
+          <label class="chip">
+            <input id="modeRegion" type="radio" name="captureMode" value="region">
+            <span>Vùng tùy chỉnh</span>
+          </label>
+          <button id="selectRegionBtn" type="button" class="btn btn--secondary">Chọn vùng trên màn hình</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sec-overlay">
+        <div class="panel-head">
+          <h2 id="sec-overlay">Ô đáp án ẩn danh</h2>
+          <span id="posSummary" class="hint">32, 32</span>
+        </div>
+
+        <div class="field">
+          <label for="presetTopLeft">Vị trí cố định nhanh</label>
+          <div class="preset-row">
+            <button id="presetTopLeft" type="button" class="btn btn--secondary btn--sm" data-corner="tl">Trên trái</button>
+            <button id="presetTopRight" type="button" class="btn btn--secondary btn--sm" data-corner="tr">Trên phải</button>
+            <button id="presetBottomLeft" type="button" class="btn btn--secondary btn--sm" data-corner="bl">Dưới trái</button>
+            <button id="presetBottomRight" type="button" class="btn btn--secondary btn--sm" data-corner="br">Dưới phải</button>
+          </div>
+          <p class="field-note">Hoặc mở khóa overlay bằng phím tắt khi đang chạy để kéo thả đến vị trí bất kỳ.</p>
+        </div>
+
+        <div class="grid-three">
+          <div class="field">
+            <label for="opacityRange">Độ mờ (<span id="opacityVal">30%</span>)</label>
+            <input id="opacityRange" type="range" min="10" max="95" step="5" value="30">
+          </div>
+          <div class="field">
+            <label for="fontSizeRange">Cỡ chữ (<span id="fontSizeVal">14px</span>)</label>
+            <input id="fontSizeRange" type="range" min="11" max="24" step="1" value="14">
+          </div>
+          <div class="field">
+            <label for="maxWidthRange">Độ rộng (<span id="maxWidthVal">320px</span>)</label>
+            <input id="maxWidthRange" type="range" min="180" max="560" step="20" value="320">
+          </div>
+        </div>
+
+        <div class="toggle-stack">
+          <label class="toggle" for="autoCopyToggle">
+            <input id="autoCopyToggle" type="checkbox" checked>
+            <span>Tự động copy đáp án vào clipboard ngay khi giải xong</span>
+          </label>
+          <label class="toggle" for="excludeCaptureToggle">
+            <input id="excludeCaptureToggle" type="checkbox" checked>
+            <span>Ẩn overlay khỏi app quay và chia sẻ màn hình</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sec-hotkeys">
+        <div class="panel-head">
+          <h2 id="sec-hotkeys">Phím tắt toàn cục</h2>
+          <span class="hint">Bấm vào ô rồi nhấn tổ hợp phím</span>
+        </div>
+
+        <div class="grid-three">
+          <div class="field">
+            <label for="hkSolve">Giải câu hỏi</label>
+            <input id="hkSolve" class="hotkey-input" type="text" value="Ctrl+Shift+Space" readonly>
+          </div>
+          <div class="field">
+            <label for="hkVisibility">Ẩn / hiện nhanh</label>
+            <input id="hkVisibility" class="hotkey-input" type="text" value="Ctrl+Shift+H" readonly>
+          </div>
+          <div class="field">
+            <label for="hkMove">Mở khóa kéo vị trí</label>
+            <input id="hkMove" class="hotkey-input" type="text" value="Ctrl+Shift+M" readonly>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="action-bar">
+      <p id="startError" class="status-line status-line--err" role="status" aria-live="polite"></p>
+      <button id="startBtn" type="button" class="btn btn--primary">Bắt đầu chế độ ẩn danh</button>
+    </footer>
+  </div>
+
+  <script src="launcher.js"></script>
+</body>
+</html>
+

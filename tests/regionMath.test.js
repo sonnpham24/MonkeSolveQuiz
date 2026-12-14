@@ -1,0 +1,58 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  normalizeDragRect,
+  isValidRegion,
+  computeCropRect,
+  clampOverlayPosition,
+} = require('../src/main/regionMath');
+
+test('normalizeDragRect handles drags in all directions', () => {
+  assert.deepEqual(normalizeDragRect(10, 20, 110, 120), { x: 10, y: 20, width: 100, height: 100 });
+  assert.deepEqual(normalizeDragRect(110, 120, 10, 20), { x: 10, y: 20, width: 100, height: 100 });
+  assert.deepEqual(normalizeDragRect(110, 20, 10, 120), { x: 10, y: 20, width: 100, height: 100 });
+});
+
+test('isValidRegion enforces minimum dimensions', () => {
+  assert.equal(isValidRegion({ x: 0, y: 0, width: 24, height: 24 }), true);
+  assert.equal(isValidRegion({ x: 0, y: 0, width: 23, height: 100 }), false);
+  assert.equal(isValidRegion(null), false);
+});
+
+test('computeCropRect returns null in fullscreen mode', () => {
+  const crop = computeCropRect({
+    captureMode: 'fullscreen',
+    captureRegion: { x: 100, y: 100, width: 300, height: 200 },
+    displayBounds: { x: 0, y: 0, width: 1920, height: 1080 },
+    imageSize: { width: 1920, height: 1080 },
+  });
+  assert.equal(crop, null);
+});
+
+test('computeCropRect scales coordinates accurately under 150% DPI and multi-monitor offset', () => {
+  const crop = computeCropRect({
+    captureMode: 'region',
+    captureRegion: { x: 2020, y: 100, width: 400, height: 200 },
+    displayBounds: { x: 1920, y: 0, width: 1280, height: 720 },
+    imageSize: { width: 1920, height: 1080 }, // 1.5x scaling
+  });
+  assert.deepEqual(crop, { x: 150, y: 150, width: 600, height: 300 });
+});
+
+test('computeCropRect clamps regions extending past display bounds', () => {
+  const crop = computeCropRect({
+    captureMode: 'region',
+    captureRegion: { x: 1800, y: 980, width: 400, height: 400 },
+    displayBounds: { x: 0, y: 0, width: 1920, height: 1080 },
+    imageSize: { width: 1920, height: 1080 },
+  });
+  assert.deepEqual(crop, { x: 1800, y: 980, width: 120, height: 100 });
+});
+
+test('clampOverlayPosition keeps overlay inside monitor workArea', () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+  assert.deepEqual(clampOverlayPosition(-50, -20, { width: 300, height: 80 }, workArea), { x: 0, y: 0 });
+  assert.deepEqual(clampOverlayPosition(1850, 1020, { width: 300, height: 80 }, workArea), { x: 1620, y: 960 });
+});
+

@@ -1,0 +1,62 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const { createMonkeyPngBuffer } = require('../src/main/trayManager');
+
+const ROOT = path.join(__dirname, '..');
+
+function collectHtmlIds(htmlPath) {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const ids = new Set();
+  for (const match of html.matchAll(/id="([^"]+)"/g)) {
+    ids.add(match[1]);
+  }
+  return { html, ids };
+}
+
+function collectDomLookups(jsPath) {
+  const js = fs.readFileSync(jsPath, 'utf8');
+  const refs = [];
+  for (const match of js.matchAll(/getElementById\('([^']+)'\)/g)) {
+    refs.push(match[1]);
+  }
+  return { js, refs };
+}
+
+test('All renderer JS scripts parse cleanly and every getElementById target exists in HTML', () => {
+  const pairs = [
+    ['src/renderer/launcher/index.html', 'src/renderer/launcher/launcher.js'],
+    ['src/renderer/overlay/index.html', 'src/renderer/overlay/overlay.js'],
+    ['src/renderer/region-selector/index.html', 'src/renderer/region-selector/selector.js'],
+  ];
+
+  for (const [htmlRel, jsRel] of pairs) {
+    const { ids } = collectHtmlIds(path.join(ROOT, htmlRel));
+    const { js, refs } = collectDomLookups(path.join(ROOT, jsRel));
+    assert.doesNotThrow(() => new vm.Script(js, { filename: jsRel }));
+    for (const id of refs) {
+      assert.ok(ids.has(id), `${jsRel} references missing id="${id}" in ${htmlRel}`);
+    }
+  }
+});
+
+test('Launcher and Overlay UI include minimalist monkey SVG and Overlay omits copy button', () => {
+  const launcherHtml = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/index.html'), 'utf8');
+  const overlayHtml = fs.readFileSync(path.join(ROOT, 'src/renderer/overlay/index.html'), 'utf8');
+
+  assert.match(launcherHtml, /class="monkey-logo"/);
+  assert.match(overlayHtml, /class="monkey-dot"/);
+  assert.equal(/copyBtn|Copy/i.test(overlayHtml), false);
+});
+
+test('createMonkeyPngBuffer emits a valid 24x24 PNG icon', () => {
+  const png = createMonkeyPngBuffer(24);
+  assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  assert.equal(png.subarray(12, 16).toString('ascii'), 'IHDR');
+  assert.equal(png.readUInt32BE(16), 24);
+  assert.equal(png.readUInt32BE(20), 24);
+});
+

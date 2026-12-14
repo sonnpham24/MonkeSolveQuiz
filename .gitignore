@@ -4,3 +4,10 @@ AGENTS.md
 WORKING_GUIDE.md
 .taste-skill/
 .caveman.json
+
+# Node & build outputs
+node_modules/
+dist/
+out/
+shots/
+*.log

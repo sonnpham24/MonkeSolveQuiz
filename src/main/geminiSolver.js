@@ -1,0 +1,201 @@
+const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+const SYSTEM_INSTRUCTION = [
+  'You are a fast, exact quiz-solving assistant reading a screenshot.',
+  'Identify the primary quiz question and any visible answer choices (English, Vietnamese, or mixed).',
+  'Verify facts carefully; use Google Search when available for trivia, dates, facts, or uncertain details.',
+  'Reply ONLY with a single raw JSON object (no markdown fences, no commentary) using this exact schema:',
+  '{"status":"ok"|"no_question","type":"single_choice"|"multi_choice"|"fill_blank"|"ordering"|"numeric"|"none","answer":"<string>"}',
+  'Formatting rules for "answer":',
+  '- single_choice: Return the full matching option exactly as shown on screen, including its label if present (example: "B. Titan").',
+  '- multi_choice: Return all correct options in full, separated by " | " (example: "A. Mars | C. Venus").',
+  '- fill_blank: Return ONLY the exact word or phrase to enter in the blank, with no quotes or extra words.',
+  '- ordering: Return the exact sequence using option labels if shown, separated by ", " (example: "A, D, C, B"), otherwise ordered items separated by " -> ".',
+  '- numeric: Return ONLY the exact number (or number with unit only if the prompt explicitly requires typing the unit), e.g. "30".',
+  '- If no legible quiz question exists in the image, return {"status":"no_question","type":"none","answer":"Không thấy câu hỏi"}.',
+].join('\n');
+
+function stripCodeFences(text) {
+  return text
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
+function parseSolverResponse(rawText) {
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    return { status: 'error', type: 'none', answer: 'Không có phản hồi từ AI' };
+  }
+
+  const cleaned = stripCodeFences(rawText);
+
+  // Extract the first JSON object if surrounding prose leaked in.
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const candidate = cleaned.slice(firstBrace, lastBrace + 1);
+    try {
+      const parsed = JSON.parse(candidate);
+      const status = parsed.status === 'no_question' ? 'no_question' : 'ok';
+      const answer = typeof parsed.answer === 'string'
+        ? parsed.answer.trim()
+        : (parsed.answer !== undefined && parsed.answer !== null ? String(parsed.answer).trim() : '');
+
+      if (status === 'no_question' || !answer) {
+        return {
+          status: 'no_question',
+          type: 'none',
+          answer: answer || 'Không thấy câu hỏi',
+        };
+      }
+
+      return {
+        status: 'ok',
+        type: typeof parsed.type === 'string' ? parsed.type : 'single_choice',
+        answer,
+      };
+    } catch {
+      // Fall through to plain-text fallback below.
+    }
+  }
+
+  const singleLine = cleaned.replace(/\s+/g, ' ').trim();
+  if (/không thấy câu hỏi|no question/i.test(singleLine)) {
+    return { status: 'no_question', type: 'none', answer: 'Không thấy câu hỏi' };
+  }
+  return { status: 'ok', type: 'unknown', answer: singleLine };
+}
+
+function formatHttpError(status, detail = '') {
+  if (status === 400 && /API key/i.test(detail)) return 'API key không hợp lệ';
+  if (status === 401 || status === 403) return 'API key sai hoặc chưa có quyền';
+  if (status === 404) return 'Model không tồn tại hoặc không hỗ trợ';
+  if (status === 429) return 'Vượt giới hạn tốc độ (429), thử lại sau';
+  if (status >= 500) return `Lỗi máy chủ AI (${status})`;
+  return detail ? `Lỗi AI (${status}): ${detail.slice(0, 80)}` : `Lỗi AI (${status})`;
+}
+
+function buildGeminiPayload({ imageBase64, mimeType = 'image/jpeg', model = 'gemini-2.5-flash', useSearchGrounding = true }) {
+  const generationConfig = {
+    temperature: 0.1,
+    maxOutputTokens: 256,
+  };
+
+  if (model.includes('flash')) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+  if (!useSearchGrounding) {
+    generationConfig.responseMimeType = 'application/json';
+  }
+
+  const body = {
+    systemInstruction: {
+      parts: [{ text: SYSTEM_INSTRUCTION }],
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: 'Solve the quiz question shown in this screenshot and output the JSON answer immediately.',
+          },
+          {
+            inlineData: {
+              mimeType,
+              data: imageBase64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig,
+  };
+
+  if (useSearchGrounding) {
+    body.tools = [{ google_search: {} }];
+  }
+
+  return body;
+}
+
+async function solveQuizImage({
+  apiKey,
+  model = 'gemini-2.5-flash',
+  useSearchGrounding = true,
+  imageBuffer,
+  mimeType = 'image/jpeg',
+  signal,
+  fetchFn = globalThis.fetch,
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error('Chưa nhập API key');
+  }
+  if (!imageBuffer || imageBuffer.length === 0) {
+    throw new Error('Ảnh chụp màn hình trống');
+  }
+
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const payload = buildGeminiPayload({
+    imageBase64: Buffer.from(imageBuffer).toString('base64'),
+    mimeType,
+    model,
+    useSearchGrounding,
+  });
+
+  const response = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const errJson = await response.json();
+      detail = errJson?.error?.message || '';
+    } catch {
+      detail = await response.text().catch(() => '');
+    }
+    throw new Error(formatHttpError(response.status, detail));
+  }
+
+  const data = await response.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const rawText = parts.map((p) => p?.text || '').join('\n').trim();
+  return parseSolverResponse(rawText);
+}
+
+async function testApiKey({ apiKey, model = 'gemini-2.5-flash', fetchFn = globalThis.fetch }) {
+  if (!apiKey || !apiKey.trim()) {
+    return { ok: false, message: 'Vui lòng nhập API key' };
+  }
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey.trim())}`;
+  try {
+    const response = await fetchFn(url, { method: 'GET' });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const errJson = await response.json();
+        detail = errJson?.error?.message || '';
+      } catch {
+        detail = '';
+      }
+      return { ok: false, message: formatHttpError(response.status, detail) };
+    }
+    return { ok: true, message: `Kết nối ${model} thành công` };
+  } catch (err) {
+    return { ok: false, message: `Lỗi kết nối: ${err.message}` };
+  }
+}
+
+module.exports = {
+  SYSTEM_INSTRUCTION,
+  stripCodeFences,
+  parseSolverResponse,
+  formatHttpError,
+  buildGeminiPayload,
+  solveQuizImage,
+  testApiKey,
+};
+

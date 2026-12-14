@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MonkeSolveQuiz Overlay</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <div id="overlayCard" class="overlay-card" data-status="idle" data-unlocked="false">
+    <div id="dragBar" class="drag-bar" hidden>
+      <span class="drag-label">Kéo đổi vị trí</span>
+      <button id="lockBtn" type="button" class="lock-btn">Khóa</button>
+    </div>
+
+    <div class="answer-row">
+      <svg class="monkey-dot" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+        <circle cx="4.5" cy="12" r="3" fill="#e89a3c"/>
+        <circle cx="19.5" cy="12" r="3" fill="#e89a3c"/>
+        <circle cx="12" cy="12" r="7.5" fill="#23262f" stroke="#e89a3c" stroke-width="1.6"/>
+        <ellipse cx="12" cy="14.5" rx="4.5" ry="3.2" fill="#e89a3c"/>
+      </svg>
+      <div id="answerText" class="answer-text">Sẵn sàng</div>
+    </div>
+  </div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>
+
