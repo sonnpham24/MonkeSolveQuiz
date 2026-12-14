@@ -25,13 +25,13 @@ class WindowManager {
     }
 
     this.launcherWindow = new this.BrowserWindow({
-      width: 680,
-      height: 760,
-      minWidth: 560,
-      minHeight: 620,
+      width: 860,
+      height: 560,
+      minWidth: 740,
+      minHeight: 520,
       title: 'MonkeSolveQuiz',
       icon: this.getAppIcon(),
-      backgroundColor: '#141519',
+      backgroundColor: '#0e0d0c',
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, '..', 'preload', 'launcherPreload.js'),

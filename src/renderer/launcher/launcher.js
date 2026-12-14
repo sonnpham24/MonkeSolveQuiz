@@ -21,14 +21,27 @@ const el = {
   hkSolve: document.getElementById('hkSolve'),
   hkVisibility: document.getElementById('hkVisibility'),
   hkMove: document.getElementById('hkMove'),
+  hotkeyHint: document.getElementById('hotkeyHint'),
+  previewOverlay: document.getElementById('previewOverlay'),
   startError: document.getElementById('startError'),
   startBtn: document.getElementById('startBtn'),
 };
 
 let currentConfig = null;
+let previewCorner = 'tl';
 
 function formatAcceleratorLabel(acc) {
   return (acc || '').replace(/CommandOrControl/g, 'Ctrl');
+}
+
+function updatePreview() {
+  const opacity = Number(el.opacityRange.value) / 100;
+  const fontSize = Number(el.fontSizeRange.value);
+  const maxWidth = Number(el.maxWidthRange.value);
+  el.previewOverlay.style.opacity = String(opacity);
+  el.previewOverlay.style.fontSize = `${Math.min(18, fontSize)}px`;
+  el.previewOverlay.style.maxWidth = `${Math.round(maxWidth * 0.58)}px`;
+  el.previewOverlay.className = `preview-overlay pos-${previewCorner}`;
 }
 
 function renderConfig(cfg) {
@@ -41,7 +54,7 @@ function renderConfig(cfg) {
   el.modeRegion.checked = cfg.captureMode === 'region';
 
   if (cfg.captureRegion) {
-    el.regionSummary.textContent = `${cfg.captureRegion.width}×${cfg.captureRegion.height} tại (${cfg.captureRegion.x}, ${cfg.captureRegion.y})`;
+    el.regionSummary.textContent = `${cfg.captureRegion.width}×${cfg.captureRegion.height}`;
   } else {
     el.regionSummary.textContent = 'Toàn màn hình';
   }
@@ -60,9 +73,13 @@ function renderConfig(cfg) {
   el.autoCopyToggle.checked = Boolean(cfg.overlay.autoCopy);
   el.excludeCaptureToggle.checked = Boolean(cfg.overlay.excludeFromCapture);
 
-  el.hkSolve.value = formatAcceleratorLabel(cfg.hotkeys.solve);
+  const solveLabel = formatAcceleratorLabel(cfg.hotkeys.solve);
+  el.hkSolve.value = solveLabel;
   el.hkVisibility.value = formatAcceleratorLabel(cfg.hotkeys.toggleVisibility);
   el.hkMove.value = formatAcceleratorLabel(cfg.hotkeys.toggleMove);
+  el.hotkeyHint.textContent = `Nhấn ${solveLabel} để giải khi đang chạy`;
+
+  updatePreview();
 }
 
 async function patchConfig(patch) {
@@ -123,7 +140,7 @@ el.testKeyBtn.addEventListener('click', async () => {
   const model = el.modelSelect.value;
   await patchConfig({ apiKey, model });
   el.keyStatus.className = 'status-line';
-  el.keyStatus.textContent = 'Đang kiểm tra kết nối...';
+  el.keyStatus.textContent = 'Đang kiểm tra...';
   const result = await window.monkeLauncher.testKey({ apiKey, model });
   el.keyStatus.className = `status-line ${result.ok ? 'status-line--ok' : 'status-line--err'}`;
   el.keyStatus.textContent = result.message;
@@ -160,16 +177,17 @@ el.selectRegionBtn.addEventListener('click', async () => {
 
 document.querySelectorAll('[data-corner]').forEach((btn) => {
   btn.addEventListener('click', async () => {
+    previewCorner = btn.dataset.corner || 'tl';
+    updatePreview();
     if (!window.monkeLauncher || !currentConfig) return;
     const { primaryWorkArea } = await window.monkeLauncher.getDisplays();
     const pad = 24;
     const width = currentConfig.overlay.maxWidth || 320;
     const approxH = 72;
-    const corner = btn.dataset.corner;
-    const x = corner.includes('r')
+    const x = previewCorner.includes('r')
       ? primaryWorkArea.x + primaryWorkArea.width - width - pad
       : primaryWorkArea.x + pad;
-    const y = corner.includes('b')
+    const y = previewCorner.includes('b')
       ? primaryWorkArea.y + primaryWorkArea.height - approxH - pad
       : primaryWorkArea.y + pad;
     await patchConfig({ overlay: { x, y } });
@@ -177,8 +195,8 @@ document.querySelectorAll('[data-corner]').forEach((btn) => {
 });
 
 el.opacityRange.addEventListener('input', () => {
-  const pct = Number(el.opacityRange.value);
-  el.opacityVal.textContent = `${pct}%`;
+  el.opacityVal.textContent = `${el.opacityRange.value}%`;
+  updatePreview();
 });
 el.opacityRange.addEventListener('change', () => {
   patchConfig({ overlay: { opacity: Number(el.opacityRange.value) / 100 } });
@@ -186,6 +204,7 @@ el.opacityRange.addEventListener('change', () => {
 
 el.fontSizeRange.addEventListener('input', () => {
   el.fontSizeVal.textContent = `${el.fontSizeRange.value}px`;
+  updatePreview();
 });
 el.fontSizeRange.addEventListener('change', () => {
   patchConfig({ overlay: { fontSize: Number(el.fontSizeRange.value) } });
@@ -193,6 +212,7 @@ el.fontSizeRange.addEventListener('change', () => {
 
 el.maxWidthRange.addEventListener('input', () => {
   el.maxWidthVal.textContent = `${el.maxWidthRange.value}px`;
+  updatePreview();
 });
 el.maxWidthRange.addEventListener('change', () => {
   patchConfig({ overlay: { maxWidth: Number(el.maxWidthRange.value) } });
@@ -220,7 +240,7 @@ el.startBtn.addEventListener('click', async () => {
   }
 });
 
+updatePreview();
 if (window.monkeLauncher) {
   window.monkeLauncher.getConfig().then(renderConfig);
 }
-

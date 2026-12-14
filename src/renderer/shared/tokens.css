@@ -1,20 +1,24 @@
 :root {
-  --bg-app: #141519;
-  --bg-surface: #1b1d24;
-  --bg-elevated: #23262f;
-  --ink: #f3f4f6;
-  --muted: #a1a7b3;
-  --hairline: rgba(255, 255, 255, 0.1);
-  --hairline-strong: rgba(255, 255, 255, 0.2);
+  /* Warm espresso-obsidian palette (zero blue/navy tint) */
+  --bg-app: #0e0d0c;
+  --bg-surface: #161412;
+  --bg-elevated: #211e1a;
+  --bg-hover: #2b2722;
 
-  /* Warm amber monkey accent (never violet/lavender) */
+  --ink: #f4f1ea;
+  --muted: #9d9589;
+  --hairline: rgba(255, 248, 235, 0.09);
+  --hairline-strong: rgba(255, 248, 235, 0.2);
+  --inner-top: rgba(255, 248, 235, 0.05);
+
+  /* Warm amber monkey accent */
   --accent: #e89a3c;
-  --accent-hover: #f0ab55;
-  --accent-ink: #141519;
+  --accent-hover: #f2aa52;
+  --accent-ink: #141210;
   --accent-soft: rgba(232, 154, 60, 0.14);
 
-  --ok: #3fb97c;
-  --err: #e06c65;
+  --ok: #5ec288;
+  --err: #e5736c;
 
   --r-lg: 12px;
   --r-md: 8px;
@@ -24,11 +28,9 @@
   --s-2: 8px;
   --s-3: 12px;
   --s-4: 16px;
-  --s-5: 24px;
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-in: 150ms;
-  --m-out: 120ms;
   --m-press: 90ms;
 
   --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -53,6 +55,24 @@ body {
   outline-offset: 2px;
 }
 
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 248, 235, 0.14);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 248, 235, 0.24);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -61,4 +81,3 @@ body {
     animation-duration: 0.01ms !important;
   }
 }
-

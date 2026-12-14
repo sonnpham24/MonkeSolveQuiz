@@ -52,11 +52,13 @@ test('Launcher and Overlay UI include minimalist monkey SVG and Overlay omits co
   assert.equal(/copyBtn|Copy/i.test(overlayHtml), false);
 });
 
-test('createMonkeyPngBuffer emits a valid 24x24 PNG icon', () => {
-  const png = createMonkeyPngBuffer(24);
-  assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  assert.equal(png.subarray(12, 16).toString('ascii'), 'IHDR');
-  assert.equal(png.readUInt32BE(16), 24);
-  assert.equal(png.readUInt32BE(20), 24);
+test('createMonkeyPngBuffer emits valid 24x24 and 64x64 PNG icons', () => {
+  for (const size of [24, 64]) {
+    const png = createMonkeyPngBuffer(size);
+    assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    assert.equal(png.subarray(12, 16).toString('ascii'), 'IHDR');
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
 });
 

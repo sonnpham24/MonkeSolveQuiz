@@ -9,8 +9,8 @@ body {
   width: 100%;
   padding: 7px 10px;
   border-radius: var(--r-md);
-  background: rgba(20, 21, 25, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(16, 15, 13, 0.9);
+  border: 1px solid rgba(255, 248, 235, 0.14);
   opacity: var(--overlay-opacity, 0.30);
   transition: opacity var(--m-in) var(--ease), border-color var(--m-in) var(--ease);
 }
@@ -22,7 +22,7 @@ body {
 }
 
 .overlay-card[data-status="error"] {
-  border-color: rgba(224, 108, 101, 0.7);
+  border-color: rgba(229, 115, 108, 0.72);
 }
 
 .drag-bar {
@@ -79,6 +79,5 @@ body {
 }
 
 .overlay-card[data-status="error"] .answer-text {
-  color: #f4a4a0;
+  color: #f4a8a2;
 }
-

@@ -34,6 +34,7 @@ function createMonkeyPngBuffer(size = 24) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const cx = (size - 1) / 2;
   const cy = (size - 1) / 2;
+  const s = size / 24;
 
   function setPixel(x, y, r, g, b, a = 255) {
     if (x < 0 || y < 0 || x >= size || y >= size) return;
@@ -57,14 +58,14 @@ function createMonkeyPngBuffer(size = 24) {
     }
   }
 
-  // Ears (#E89A3C), head (#252830), muzzle (#E89A3C), eyes (#141519)
-  fillCircle(cx - 7.5, cy - 0.5, 3.2, 232, 154, 60);
-  fillCircle(cx + 7.5, cy - 0.5, 3.2, 232, 154, 60);
-  fillCircle(cx, cy, 8.2, 37, 40, 48);
-  fillCircle(cx, cy + 2.4, 5.2, 232, 154, 60);
-  fillCircle(cx - 2.6, cy - 1.5, 1.4, 243, 244, 246);
-  fillCircle(cx + 2.6, cy - 1.5, 1.4, 243, 244, 246);
-  fillCircle(cx, cy + 1.5, 1.1, 20, 21, 25);
+  // Ears (#E89A3C), warm espresso head (#231F1B), muzzle (#E89A3C), eyes (#F4F1EA), nose (#161412)
+  fillCircle(cx - 7.5 * s, cy - 0.5 * s, 3.2 * s, 232, 154, 60);
+  fillCircle(cx + 7.5 * s, cy - 0.5 * s, 3.2 * s, 232, 154, 60);
+  fillCircle(cx, cy, 8.2 * s, 35, 31, 27);
+  fillCircle(cx, cy + 2.4 * s, 5.2 * s, 232, 154, 60);
+  fillCircle(cx - 2.6 * s, cy - 1.5 * s, 1.4 * s, 244, 241, 234);
+  fillCircle(cx + 2.6 * s, cy - 1.5 * s, 1.4 * s, 244, 241, 234);
+  fillCircle(cx, cy + 1.5 * s, 1.1 * s, 22, 20, 18);
 
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);

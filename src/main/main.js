@@ -48,7 +48,7 @@ if (!gotLock) {
       BrowserWindow,
       screen,
       nativeImage,
-      iconBuffer: createMonkeyPngBuffer(32),
+      iconBuffer: createMonkeyPngBuffer(64),
     });
 
     controller = new AppStateController({

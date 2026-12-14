@@ -17,7 +17,7 @@ const DEFAULT_CONFIG = Object.freeze({
     autoCopy: true,
   },
   hotkeys: {
-    solve: 'CommandOrControl+Shift+Space',
+    solve: 'F5',
     toggleVisibility: 'CommandOrControl+Shift+H',
     toggleMove: 'CommandOrControl+Shift+M',
   },
