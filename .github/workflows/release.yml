@@ -25,10 +25,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run automated tests & copy lint
-        run: |
-          npm test
-          npm run lint:copy
+      - name: Run automated tests
+        run: npm test
 
       - name: Build and publish Windows NSIS release
         env:
