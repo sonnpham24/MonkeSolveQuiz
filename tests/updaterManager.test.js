@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 const { UpdaterManager, formatUpdaterError } = require('../src/main/updaterManager');
@@ -99,5 +101,11 @@ test('UpdaterManager skips background checks in active mode and formats 404/netw
   assert.match(errState.message, /Chưa có bản phát hành/);
 
   assert.match(formatUpdaterError(new Error('net::ERR_INTERNET_DISCONNECTED')), /Không kết nối được/);
+});
+
+test('package.json GitHub publish config sets releaseType to release so CI does not create drafts', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.build.publish[0].provider, 'github');
+  assert.equal(pkg.build.publish[0].releaseType, 'release');
 });
 
