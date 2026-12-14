@@ -17,6 +17,7 @@ test('ConfigStore returns defaults when config file does not exist', () => {
     const store = new ConfigStore({ filePath });
     const cfg = store.load();
     assert.deepEqual(cfg, DEFAULT_CONFIG);
+    assert.equal(cfg.useSearchGrounding, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

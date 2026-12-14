@@ -67,15 +67,20 @@ function parseSolverResponse(rawText) {
 }
 
 function formatHttpError(status, detail = '') {
-  if (status === 400 && /API key/i.test(detail)) return 'API key không hợp lệ';
+  const cleanDetail = String(detail).replace(/\s+/g, ' ').trim();
+  if (status === 400 && /API key/i.test(cleanDetail)) return 'API key không hợp lệ';
   if (status === 401 || status === 403) return 'API key sai hoặc chưa có quyền';
   if (status === 404) return 'Model không tồn tại hoặc không hỗ trợ';
-  if (status === 429) return 'Vượt giới hạn tốc độ (429), thử lại sau';
+  if (status === 429) {
+    return cleanDetail
+      ? `Vượt giới hạn (429): ${cleanDetail.slice(0, 90)}`
+      : 'Vượt giới hạn tốc độ (429), thử lại sau';
+  }
   if (status >= 500) return `Lỗi máy chủ AI (${status})`;
-  return detail ? `Lỗi AI (${status}): ${detail.slice(0, 80)}` : `Lỗi AI (${status})`;
+  return cleanDetail ? `Lỗi AI (${status}): ${cleanDetail.slice(0, 80)}` : `Lỗi AI (${status})`;
 }
 
-function buildGeminiPayload({ imageBase64, mimeType = 'image/jpeg', model = 'gemini-2.5-flash', useSearchGrounding = true }) {
+function buildGeminiPayload({ imageBase64, mimeType = 'image/jpeg', model = 'gemini-2.5-flash', useSearchGrounding = false }) {
   const generationConfig = {
     temperature: 0.1,
     maxOutputTokens: 256,
@@ -118,30 +123,8 @@ function buildGeminiPayload({ imageBase64, mimeType = 'image/jpeg', model = 'gem
   return body;
 }
 
-async function solveQuizImage({
-  apiKey,
-  model = 'gemini-2.5-flash',
-  useSearchGrounding = true,
-  imageBuffer,
-  mimeType = 'image/jpeg',
-  signal,
-  fetchFn = globalThis.fetch,
-}) {
-  if (!apiKey || !apiKey.trim()) {
-    throw new Error('Chưa nhập API key');
-  }
-  if (!imageBuffer || imageBuffer.length === 0) {
-    throw new Error('Ảnh chụp màn hình trống');
-  }
-
-  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const payload = buildGeminiPayload({
-    imageBase64: Buffer.from(imageBuffer).toString('base64'),
-    mimeType,
-    model,
-    useSearchGrounding,
-  });
-
+async function requestGenerateContent({ url, imageBase64, mimeType, model, useSearchGrounding, signal, fetchFn }) {
+  const payload = buildGeminiPayload({ imageBase64, mimeType, model, useSearchGrounding });
   const response = await fetchFn(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -157,10 +140,61 @@ async function solveQuizImage({
     } catch {
       detail = await response.text().catch(() => '');
     }
-    throw new Error(formatHttpError(response.status, detail));
+    const err = new Error(formatHttpError(response.status, detail));
+    err.status = response.status;
+    throw err;
   }
 
-  const data = await response.json();
+  return response.json();
+}
+
+async function solveQuizImage({
+  apiKey,
+  model = 'gemini-2.5-flash',
+  useSearchGrounding = false,
+  imageBuffer,
+  mimeType = 'image/jpeg',
+  signal,
+  fetchFn = globalThis.fetch,
+}) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error('Chưa nhập API key');
+  }
+  if (!imageBuffer || imageBuffer.length === 0) {
+    throw new Error('Ảnh chụp màn hình trống');
+  }
+
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const imageBase64 = Buffer.from(imageBuffer).toString('base64');
+
+  let data;
+  try {
+    data = await requestGenerateContent({
+      url,
+      imageBase64,
+      mimeType,
+      model,
+      useSearchGrounding,
+      signal,
+      fetchFn,
+    });
+  } catch (err) {
+    // Free-tier keys often reject google_search grounding with 429; retry once without grounding.
+    if (useSearchGrounding && err?.status === 429 && !signal?.aborted) {
+      data = await requestGenerateContent({
+        url,
+        imageBase64,
+        mimeType,
+        model,
+        useSearchGrounding: false,
+        signal,
+        fetchFn,
+      });
+    } else {
+      throw err;
+    }
+  }
+
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const rawText = parts.map((p) => p?.text || '').join('\n').trim();
   return parseSolverResponse(rawText);

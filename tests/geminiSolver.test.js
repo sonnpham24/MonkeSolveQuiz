@@ -40,6 +40,14 @@ test('parseSolverResponse handles no_question and plain text fallback', () => {
 });
 
 test('buildGeminiPayload configures search grounding and flash thinking budget cleanly', () => {
+  const defaultPayload = buildGeminiPayload({
+    imageBase64: 'abc',
+    model: 'gemini-2.5-flash',
+  });
+  assert.equal(defaultPayload.tools, undefined);
+  assert.equal(defaultPayload.generationConfig.responseMimeType, 'application/json');
+  assert.deepEqual(defaultPayload.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+
   const withSearch = buildGeminiPayload({
     imageBase64: 'abc',
     model: 'gemini-2.5-flash',
@@ -101,13 +109,47 @@ test('solveQuizImage throws formatted errors on HTTP failure or missing inputs',
   const mock429 = async () => ({
     ok: false,
     status: 429,
-    json: async () => ({ error: { message: 'Quota exceeded' } }),
+    json: async () => ({ error: { message: 'Quota exceeded for model' } }),
   });
   await assert.rejects(
     () => solveQuizImage({ apiKey: 'k', imageBuffer: Buffer.from('x'), fetchFn: mock429 }),
-    /429/
+    /429.*Quota exceeded for model/
   );
   assert.match(formatHttpError(401), /API key sai/);
+});
+
+test('solveQuizImage falls back once without google_search when grounding returns 429', async () => {
+  const bodies = [];
+  const mockFetch = async (_url, init) => {
+    const parsed = JSON.parse(init.body);
+    bodies.push(parsed);
+    if (bodies.length === 1) {
+      return {
+        ok: false,
+        status: 429,
+        json: async () => ({ error: { message: 'Search grounding quota exhausted' } }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '{"status":"ok","type":"numeric","answer":"30"}' }] } }],
+      }),
+    };
+  };
+
+  const res = await solveQuizImage({
+    apiKey: 'secret-key',
+    model: 'gemini-2.5-flash',
+    useSearchGrounding: true,
+    imageBuffer: Buffer.from('fake-jpeg'),
+    fetchFn: mockFetch,
+  });
+
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].tools, [{ google_search: {} }]);
+  assert.equal(bodies[1].tools, undefined);
+  assert.equal(res.answer, '30');
 });
 
 test('testApiKey checks model endpoint health', async () => {

@@ -218,9 +218,11 @@ class AppStateController {
       if (err?.name === 'AbortError' || controller.signal.aborted || seq !== this.solveSeq) {
         return null;
       }
+      const msg = err?.message || 'Lỗi giải câu hỏi';
+      console.error('[MonkeSolveQuiz]', msg);
       this.pushOverlayState({
         status: 'error',
-        text: err?.message || 'Lỗi giải câu hỏi',
+        text: msg,
         unlocked: this.overlayUnlocked,
         copied: false,
       });

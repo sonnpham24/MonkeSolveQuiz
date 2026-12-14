@@ -4,7 +4,7 @@ const path = require('path');
 const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
   model: 'gemini-2.5-flash',
-  useSearchGrounding: true,
+  useSearchGrounding: false,
   captureMode: 'fullscreen',
   captureRegion: null,
   overlay: {
