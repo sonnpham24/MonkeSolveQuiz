@@ -9,20 +9,21 @@ body {
   width: 100%;
   padding: 7px 10px;
   border-radius: var(--r-md);
-  background: rgba(16, 15, 13, 0.9);
-  border: 1px solid rgba(255, 248, 235, 0.14);
+  background: #ffffff;
+  border: 1px solid rgba(20, 18, 16, 0.16);
+  color: #141210;
   opacity: var(--overlay-opacity, 0.30);
   transition: opacity var(--m-in) var(--ease), border-color var(--m-in) var(--ease);
 }
 
 .overlay-card[data-unlocked="true"] {
-  opacity: 0.92;
-  border-color: var(--accent);
+  opacity: 0.96;
+  border-color: #c97316;
   pointer-events: auto;
 }
 
 .overlay-card[data-status="error"] {
-  border-color: rgba(229, 115, 108, 0.72);
+  border-color: rgba(185, 43, 39, 0.72);
 }
 
 .drag-bar {
@@ -32,7 +33,7 @@ body {
   gap: var(--s-2);
   padding-bottom: 5px;
   margin-bottom: 5px;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid rgba(20, 18, 16, 0.12);
   cursor: move;
 }
 
@@ -42,18 +43,22 @@ body {
 
 .drag-label {
   font-size: 11px;
-  color: var(--accent);
-  font-weight: 500;
+  color: #b45d09;
+  font-weight: 600;
 }
 
 .lock-btn {
-  border: 1px solid var(--hairline);
-  background: var(--bg-elevated);
-  color: var(--ink);
+  border: 1px solid rgba(20, 18, 16, 0.16);
+  background: #f3efe8;
+  color: #141210;
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 4px;
   cursor: pointer;
+}
+
+.lock-btn:hover {
+  background: #e8e1d5;
 }
 
 .answer-row {
@@ -70,14 +75,14 @@ body {
 .answer-text {
   font-size: var(--overlay-font-size, 14px);
   line-height: 1.38;
-  color: var(--ink);
+  color: #141210;
   word-break: break-word;
 }
 
 .overlay-card[data-status="solving"] .answer-text {
-  color: var(--accent);
+  color: #b45d09;
 }
 
 .overlay-card[data-status="error"] .answer-text {
-  color: #f4a8a2;
+  color: #b92b27;
 }

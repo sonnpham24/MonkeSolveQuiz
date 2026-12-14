@@ -9,6 +9,7 @@ const {
   computeCornerPosition,
   resolveOverlayPosition,
 } = require('../src/main/regionMath');
+const { WindowManager } = require('../src/main/windowManager');
 
 test('normalizeDragRect handles drags in all directions', () => {
   assert.deepEqual(normalizeDragRect(10, 20, 110, 120), { x: 10, y: 20, width: 100, height: 100 });
@@ -73,5 +74,42 @@ test('resolveOverlayPosition defaults to bottom-right when x/y are null', () => 
     resolveOverlayPosition({ corner: 'custom', x: 500, y: 300, maxWidth: 320 }, workArea),
     { x: 500, y: 300 }
   );
+  // Custom coords dragged below taskbar workArea stay clamped against full dragBounds
+  const fullBounds = { x: 0, y: 0, width: 1920, height: 1080 };
+  assert.deepEqual(
+    resolveOverlayPosition({ corner: 'custom', x: 1600, y: 1032, maxWidth: 320 }, workArea, fullBounds, 48),
+    { x: 1600, y: 1032 }
+  );
+});
+
+test('WindowManager moveOverlayTo and getClampedOverlayPos allow dragging down to display bottom edge', () => {
+  const display = {
+    id: 1,
+    bounds: { x: 0, y: 0, width: 1280, height: 800 },
+    workArea: { x: 0, y: 0, width: 1280, height: 752 },
+  };
+  let winSize = [320, 74];
+  let winPos = [100, 100];
+  const fakeWin = {
+    isDestroyed: () => false,
+    getSize: () => winSize,
+    setPosition: (x, y) => { winPos = [x, y]; },
+  };
+  const wm = new WindowManager({
+    BrowserWindow: function MockBW() {},
+    screen: {
+      getPrimaryDisplay: () => display,
+      getDisplayNearestPoint: () => display,
+    },
+  });
+  wm.overlayWindow = fakeWin;
+
+  const moved = wm.moveOverlayTo(500, 900);
+  assert.deepEqual(moved, { x: 500, y: 726 });
+  assert.deepEqual(winPos, [500, 726]);
+
+  winSize = [320, 44];
+  const restored = wm.getClampedOverlayPos({ corner: 'custom', x: 500, y: 756, maxWidth: 320 });
+  assert.deepEqual(restored, { x: 500, y: 756 });
 });
 

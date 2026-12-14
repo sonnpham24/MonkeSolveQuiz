@@ -84,3 +84,13 @@ test('AutoClicker UI tab and Win32 SendInput worker script are present and valid
   assert.match(workerPs1, /SetProcessDpiAwarenessContext/);
 });
 
+test('Answer overlay and Launcher live preview use white background with high-contrast dark text', () => {
+  const overlayCss = fs.readFileSync(path.join(ROOT, 'src/renderer/overlay/overlay.css'), 'utf8');
+  const launcherCss = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/launcher.css'), 'utf8');
+
+  assert.match(overlayCss, /\.overlay-card[\s\S]*background:\s*#ffffff;/);
+  assert.match(overlayCss, /\.answer-text[\s\S]*color:\s*#141210;/);
+  assert.match(launcherCss, /\.preview-overlay[\s\S]*background:\s*#ffffff;/);
+  assert.match(launcherCss, /\.preview-overlay[\s\S]*color:\s*#141210;/);
+});
+

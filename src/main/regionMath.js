@@ -101,10 +101,14 @@ function computeCornerPosition(corner = 'br', overlaySize = { width: 320, height
   return clampOverlayPosition(rawX, rawY, { width: w, height: h }, workArea);
 }
 
-function resolveOverlayPosition(overlayConfig, workArea) {
-  const size = { width: overlayConfig?.maxWidth || 320, height: 72 };
-  if (overlayConfig?.x !== null && overlayConfig?.x !== undefined && overlayConfig?.y !== null && overlayConfig?.y !== undefined) {
-    return clampOverlayPosition(overlayConfig.x, overlayConfig.y, size, workArea);
+function resolveOverlayPosition(overlayConfig, workArea, dragBounds = workArea, height = null) {
+  const hasCustomCoords = overlayConfig?.x !== null && overlayConfig?.x !== undefined && overlayConfig?.y !== null && overlayConfig?.y !== undefined;
+  const size = {
+    width: overlayConfig?.maxWidth || 320,
+    height: height || (hasCustomCoords ? 48 : 72),
+  };
+  if (hasCustomCoords) {
+    return clampOverlayPosition(overlayConfig.x, overlayConfig.y, size, dragBounds || workArea);
   }
   return computeCornerPosition(overlayConfig?.corner || 'br', size, workArea);
 }

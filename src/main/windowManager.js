@@ -105,7 +105,10 @@ class WindowManager {
     const targetDisplay = hasCoords
       ? this.screen.getDisplayNearestPoint({ x: overlayConfig.x, y: overlayConfig.y })
       : this.screen.getPrimaryDisplay();
-    return resolveOverlayPosition(overlayConfig, targetDisplay.workArea);
+    const curHeight = this.overlayWindow && !this.overlayWindow.isDestroyed()
+      ? this.overlayWindow.getSize()[1]
+      : null;
+    return resolveOverlayPosition(overlayConfig, targetDisplay.workArea, targetDisplay.bounds, curHeight);
   }
 
   showOverlay(overlayConfig) {
@@ -151,8 +154,8 @@ class WindowManager {
   moveOverlayTo(x, y) {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return null;
     const [w, h] = this.overlayWindow.getSize();
-    const display = this.screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) });
-    const clamped = clampOverlayPosition(x, y, { width: w, height: h }, display.workArea);
+    const display = this.screen.getDisplayNearestPoint({ x: Math.round(x + w / 2), y: Math.round(y + h / 2) });
+    const clamped = clampOverlayPosition(x, y, { width: w, height: h }, display.bounds);
     this.overlayWindow.setPosition(clamped.x, clamped.y);
     return clamped;
   }

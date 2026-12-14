@@ -503,12 +503,12 @@ select:focus {
   max-width: 190px;
   padding: 5px 9px;
   border-radius: var(--r-sm);
-  background: rgba(16, 15, 13, 0.9);
-  border: 1px solid rgba(255, 248, 235, 0.16);
+  background: #ffffff;
+  border: 1px solid rgba(20, 18, 16, 0.16);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink);
+  color: #141210;
   opacity: 0.3;
   font-size: 14px;
   white-space: nowrap;
