@@ -4,6 +4,7 @@ const lockBtn = document.getElementById('lockBtn');
 const answerText = document.getElementById('answerText');
 
 let dragging = false;
+let activePointerId = null;
 let dragOffset = { x: 0, y: 0 };
 
 function syncWindowHeight() {
@@ -28,22 +29,32 @@ function applyState(state) {
   requestAnimationFrame(syncWindowHeight);
 }
 
-dragBar.addEventListener('mousedown', (ev) => {
+dragBar.addEventListener('pointerdown', (ev) => {
   if (ev.target === lockBtn) return;
   dragging = true;
+  activePointerId = ev.pointerId;
   dragOffset = { x: ev.screenX - window.screenX, y: ev.screenY - window.screenY };
+  dragBar.setPointerCapture?.(ev.pointerId);
 });
 
-window.addEventListener('mousemove', (ev) => {
-  if (!dragging || !window.monkeOverlay) return;
+dragBar.addEventListener('pointermove', (ev) => {
+  if (!dragging || ev.pointerId !== activePointerId || !window.monkeOverlay) return;
   window.monkeOverlay.moveTo(ev.screenX - dragOffset.x, ev.screenY - dragOffset.y);
 });
 
-window.addEventListener('mouseup', () => {
+function stopDrag(ev) {
   if (!dragging) return;
+  if (ev?.pointerId !== undefined && dragBar.hasPointerCapture?.(ev.pointerId)) {
+    dragBar.releasePointerCapture(ev.pointerId);
+  }
   dragging = false;
+  activePointerId = null;
   window.monkeOverlay?.finishMove();
-});
+}
+
+dragBar.addEventListener('pointerup', stopDrag);
+dragBar.addEventListener('pointercancel', stopDrag);
+dragBar.addEventListener('lostpointercapture', stopDrag);
 
 lockBtn.addEventListener('click', () => {
   window.monkeOverlay?.lockOverlay();
@@ -54,4 +65,3 @@ if (window.monkeOverlay) {
   window.monkeOverlay.onState(applyState);
   window.monkeOverlay.notifyReady();
 }
-

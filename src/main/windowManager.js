@@ -1,5 +1,5 @@
 const path = require('path');
-const { clampOverlayPosition } = require('./regionMath');
+const { clampOverlayPosition, resolveOverlayPosition } = require('./regionMath');
 
 class WindowManager {
   constructor({ BrowserWindow, screen, nativeImage, iconBuffer }) {
@@ -101,16 +101,11 @@ class WindowManager {
   }
 
   getClampedOverlayPos(overlayConfig) {
-    const targetDisplay = this.screen.getDisplayNearestPoint({
-      x: overlayConfig.x || 32,
-      y: overlayConfig.y || 32,
-    });
-    return clampOverlayPosition(
-      overlayConfig.x,
-      overlayConfig.y,
-      { width: overlayConfig.maxWidth || 320, height: 100 },
-      targetDisplay.workArea
-    );
+    const hasCoords = overlayConfig.x !== null && overlayConfig.x !== undefined && overlayConfig.y !== null && overlayConfig.y !== undefined;
+    const targetDisplay = hasCoords
+      ? this.screen.getDisplayNearestPoint({ x: overlayConfig.x, y: overlayConfig.y })
+      : this.screen.getPrimaryDisplay();
+    return resolveOverlayPosition(overlayConfig, targetDisplay.workArea);
   }
 
   showOverlay(overlayConfig) {
@@ -128,6 +123,8 @@ class WindowManager {
   applyOverlayConfig(overlayConfig) {
     if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return;
     const pos = this.getClampedOverlayPos(overlayConfig);
+    const [, curH] = this.overlayWindow.getSize();
+    this.overlayWindow.setSize(overlayConfig.maxWidth || 320, curH);
     this.overlayWindow.setPosition(pos.x, pos.y);
     this.overlayWindow.setContentProtection(Boolean(overlayConfig.excludeFromCapture));
     this.overlayWindow.webContents.send('overlay:config', overlayConfig);
@@ -238,6 +235,11 @@ class WindowManager {
       this._selectorResolve = null;
       fn(region);
     }
+  }
+
+  sendLauncherConfig(config) {
+    if (!this.launcherWindow || this.launcherWindow.isDestroyed()) return;
+    this.launcherWindow.webContents.send('config:updated', config);
   }
 
   sendLauncherUpdaterState(state) {

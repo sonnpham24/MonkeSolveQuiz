@@ -21,6 +21,9 @@ test('ConfigStore returns defaults when config file does not exist', () => {
     assert.equal(cfg.hotkeys.solve, 'F5');
     assert.equal(cfg.autoClick.cps, 100);
     assert.equal(cfg.autoClick.hotkey, 'F6');
+    assert.equal(cfg.overlay.corner, 'br');
+    assert.equal(cfg.overlay.x, null);
+    assert.equal(cfg.overlay.y, null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -94,5 +97,39 @@ test('sanitizeConfig falls back to fullscreen if captureRegion is too small', ()
   });
   assert.equal(cfg.captureMode, 'fullscreen');
   assert.equal(cfg.captureRegion, null);
+});
+
+test('ConfigStore persists full overlay customization across new store instances', () => {
+  const { dir, filePath } = makeTempConfigPath();
+  try {
+    const firstRun = new ConfigStore({ filePath });
+    firstRun.save({
+      overlay: {
+        corner: 'tr',
+        x: 1560,
+        y: 24,
+        opacity: 0.65,
+        fontSize: 18,
+        maxWidth: 420,
+        autoCopy: false,
+        excludeFromCapture: false,
+      },
+    });
+
+    const nextRun = new ConfigStore({ filePath });
+    const reloaded = nextRun.load();
+    assert.deepEqual(reloaded.overlay, {
+      corner: 'tr',
+      x: 1560,
+      y: 24,
+      opacity: 0.65,
+      fontSize: 18,
+      maxWidth: 420,
+      autoCopy: false,
+      excludeFromCapture: false,
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 

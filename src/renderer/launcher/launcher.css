@@ -670,6 +670,12 @@ input[type="range"] {
   font-size: 12px;
 }
 
+.btn--sm.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .btn--primary {
   height: 38px;
   padding: 0 18px;

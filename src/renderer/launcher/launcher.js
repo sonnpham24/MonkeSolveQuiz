@@ -56,9 +56,10 @@ const el = {
 };
 
 let currentConfig = null;
-let previewCorner = 'tl';
+let previewCorner = 'br';
 let updaterState = { status: 'idle' };
 let autoClickState = { running: false, clicks: 0, error: null };
+let cachedPrimaryWorkArea = null;
 
 function formatAcceleratorLabel(acc) {
   return (acc || '').replace(/CommandOrControl/g, 'Ctrl');
@@ -146,6 +147,34 @@ function renderAutoClickState(state) {
   el.acToggleBtn.textContent = state.running ? `Dừng AutoClick (${acKey})` : `Bắt đầu AutoClick (${acKey})`;
 }
 
+function computeCornerCoords(corner, maxWidth, workArea) {
+  const pad = 24;
+  const width = maxWidth || 320;
+  const approxH = 72;
+  const x = corner.includes('r')
+    ? workArea.x + workArea.width - width - pad
+    : workArea.x + pad;
+  const y = corner.includes('b')
+    ? workArea.y + workArea.height - approxH - pad
+    : workArea.y + pad;
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+function updateCornerButtons(activeCorner) {
+  document.querySelectorAll('[data-corner]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.corner === activeCorner);
+  });
+}
+
+function inferCornerFromCoords(x, y, workArea) {
+  if (x === null || y === null || !workArea) return 'br';
+  const midX = workArea.x + workArea.width / 2;
+  const midY = workArea.y + workArea.height / 2;
+  const h = x >= midX ? 'r' : 'l';
+  const v = y >= midY ? 'b' : 't';
+  return `${v}${h}`;
+}
+
 function renderConfig(cfg) {
   currentConfig = cfg;
   el.apiKeyInput.value = cfg.apiKey || '';
@@ -161,7 +190,21 @@ function renderConfig(cfg) {
     el.regionSummary.textContent = 'Toàn màn hình';
   }
 
-  el.posSummary.textContent = `${cfg.overlay.x}, ${cfg.overlay.y}`;
+  const savedCorner = cfg.overlay.corner || 'br';
+  if (['tl', 'tr', 'bl', 'br'].includes(savedCorner)) {
+    previewCorner = savedCorner;
+    updateCornerButtons(savedCorner);
+  } else {
+    previewCorner = inferCornerFromCoords(cfg.overlay.x, cfg.overlay.y, cachedPrimaryWorkArea);
+    updateCornerButtons(null);
+  }
+
+  if (cfg.overlay.x !== null && cfg.overlay.y !== null) {
+    el.posSummary.textContent = `${cfg.overlay.x}, ${cfg.overlay.y}`;
+  } else {
+    el.posSummary.textContent = 'Dưới phải';
+  }
+
   const opacityPct = Math.round(cfg.overlay.opacity * 100);
   el.opacityRange.value = String(opacityPct);
   el.opacityVal.textContent = `${opacityPct}%`;
@@ -283,20 +326,15 @@ el.selectRegionBtn.addEventListener('click', async () => {
 
 document.querySelectorAll('[data-corner]').forEach((btn) => {
   btn.addEventListener('click', async () => {
-    previewCorner = btn.dataset.corner || 'tl';
+    const corner = btn.dataset.corner || 'br';
+    previewCorner = corner;
+    updateCornerButtons(corner);
     updatePreview();
     if (!window.monkeLauncher || !currentConfig) return;
     const { primaryWorkArea } = await window.monkeLauncher.getDisplays();
-    const pad = 24;
-    const width = currentConfig.overlay.maxWidth || 320;
-    const approxH = 72;
-    const x = previewCorner.includes('r')
-      ? primaryWorkArea.x + primaryWorkArea.width - width - pad
-      : primaryWorkArea.x + pad;
-    const y = previewCorner.includes('b')
-      ? primaryWorkArea.y + primaryWorkArea.height - approxH - pad
-      : primaryWorkArea.y + pad;
-    await patchConfig({ overlay: { x, y } });
+    cachedPrimaryWorkArea = primaryWorkArea;
+    const { x, y } = computeCornerCoords(corner, currentConfig.overlay.maxWidth, primaryWorkArea);
+    await patchConfig({ overlay: { corner, x, y } });
   });
 });
 
@@ -320,8 +358,18 @@ el.maxWidthRange.addEventListener('input', () => {
   el.maxWidthVal.textContent = `${el.maxWidthRange.value}px`;
   updatePreview();
 });
-el.maxWidthRange.addEventListener('change', () => {
-  patchConfig({ overlay: { maxWidth: Number(el.maxWidthRange.value) } });
+el.maxWidthRange.addEventListener('change', async () => {
+  const maxWidth = Number(el.maxWidthRange.value);
+  const patch = { maxWidth };
+  const corner = currentConfig?.overlay?.corner;
+  if (['tl', 'tr', 'bl', 'br'].includes(corner) && window.monkeLauncher) {
+    const workArea = cachedPrimaryWorkArea || (await window.monkeLauncher.getDisplays()).primaryWorkArea;
+    cachedPrimaryWorkArea = workArea;
+    const pos = computeCornerCoords(corner, maxWidth, workArea);
+    patch.x = pos.x;
+    patch.y = pos.y;
+  }
+  patchConfig({ overlay: patch });
 });
 
 el.autoCopyToggle.addEventListener('change', () => {
@@ -437,16 +485,35 @@ el.updateBtn.addEventListener('click', async () => {
 el.startBtn.addEventListener('click', async () => {
   if (!window.monkeLauncher) return;
   el.startError.textContent = '';
-  await patchConfig({ apiKey: el.apiKeyInput.value.trim(), model: el.modelSelect.value });
+  await patchConfig({
+    apiKey: el.apiKeyInput.value.trim(),
+    model: el.modelSelect.value,
+    useSearchGrounding: el.searchGroundingToggle.checked,
+    overlay: {
+      opacity: Number(el.opacityRange.value) / 100,
+      fontSize: Number(el.fontSizeRange.value),
+      maxWidth: Number(el.maxWidthRange.value),
+      autoCopy: el.autoCopyToggle.checked,
+      excludeFromCapture: el.excludeCaptureToggle.checked,
+    },
+  });
   const res = await window.monkeLauncher.startActive();
   if (res && !res.ok) {
     el.startError.textContent = res.message || 'Không thể khởi chạy chế độ ẩn danh';
   }
 });
 
+updateCornerButtons('br');
 updatePreview();
 if (window.monkeLauncher) {
-  window.monkeLauncher.getConfig().then(renderConfig);
+  Promise.all([
+    window.monkeLauncher.getDisplays(),
+    window.monkeLauncher.getConfig(),
+  ]).then(([{ primaryWorkArea }, cfg]) => {
+    cachedPrimaryWorkArea = primaryWorkArea;
+    renderConfig(cfg);
+  });
+  window.monkeLauncher.onConfigUpdated(renderConfig);
   window.monkeLauncher.getVersion().then((ver) => {
     if (ver) el.versionBadge.textContent = `v${ver}`;
   });

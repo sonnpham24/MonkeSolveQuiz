@@ -6,6 +6,8 @@ const {
   isValidRegion,
   computeCropRect,
   clampOverlayPosition,
+  computeCornerPosition,
+  resolveOverlayPosition,
 } = require('../src/main/regionMath');
 
 test('normalizeDragRect handles drags in all directions', () => {
@@ -54,5 +56,22 @@ test('clampOverlayPosition keeps overlay inside monitor workArea', () => {
   const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
   assert.deepEqual(clampOverlayPosition(-50, -20, { width: 300, height: 80 }, workArea), { x: 0, y: 0 });
   assert.deepEqual(clampOverlayPosition(1850, 1020, { width: 300, height: 80 }, workArea), { x: 1620, y: 960 });
+  assert.deepEqual(clampOverlayPosition(0, 0, { width: 300, height: 80 }, { x: -1920, y: 0, width: 1920, height: 1040 }), { x: -300, y: 0 });
+});
+
+test('resolveOverlayPosition defaults to bottom-right when x/y are null', () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+  assert.deepEqual(
+    resolveOverlayPosition({ corner: 'br', x: null, y: null, maxWidth: 320 }, workArea),
+    { x: 1576, y: 944 }
+  );
+  assert.deepEqual(
+    computeCornerPosition('tl', { width: 320, height: 72 }, workArea),
+    { x: 24, y: 24 }
+  );
+  assert.deepEqual(
+    resolveOverlayPosition({ corner: 'custom', x: 500, y: 300, maxWidth: 320 }, workArea),
+    { x: 500, y: 300 }
+  );
 });
 

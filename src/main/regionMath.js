@@ -64,8 +64,13 @@ function computeCropRect({ captureMode, captureRegion, displayBounds, imageSize 
 }
 
 function clampOverlayPosition(x, y, overlaySize, workArea) {
+  const numX = Number(x);
+  const numY = Number(y);
   if (!workArea || workArea.width <= 0 || workArea.height <= 0) {
-    return { x: Math.round(x), y: Math.round(y) };
+    return {
+      x: Math.round(Number.isFinite(numX) ? numX : 0),
+      y: Math.round(Number.isFinite(numY) ? numY : 0),
+    };
   }
   const w = Math.max(1, overlaySize?.width || 240);
   const h = Math.max(1, overlaySize?.height || 64);
@@ -74,10 +79,34 @@ function clampOverlayPosition(x, y, overlaySize, workArea) {
   const maxX = Math.max(minX, workArea.x + workArea.width - w);
   const maxY = Math.max(minY, workArea.y + workArea.height - h);
 
+  const rawX = Number.isFinite(numX) ? numX : minX;
+  const rawY = Number.isFinite(numY) ? numY : minY;
+
   return {
-    x: Math.round(Math.min(maxX, Math.max(minX, Number(x) || minX))),
-    y: Math.round(Math.min(maxY, Math.max(minY, Number(y) || minY))),
+    x: Math.round(Math.min(maxX, Math.max(minX, rawX))),
+    y: Math.round(Math.min(maxY, Math.max(minY, rawY))),
   };
+}
+
+function computeCornerPosition(corner = 'br', overlaySize = { width: 320, height: 72 }, workArea = null, pad = 24) {
+  if (!workArea || workArea.width <= 0 || workArea.height <= 0) {
+    return { x: 32, y: 32 };
+  }
+  const w = Math.max(1, overlaySize?.width || 320);
+  const h = Math.max(1, overlaySize?.height || 72);
+  const c = ['tl', 'tr', 'bl', 'br'].includes(corner) ? corner : 'br';
+
+  const rawX = c.includes('r') ? workArea.x + workArea.width - w - pad : workArea.x + pad;
+  const rawY = c.includes('b') ? workArea.y + workArea.height - h - pad : workArea.y + pad;
+  return clampOverlayPosition(rawX, rawY, { width: w, height: h }, workArea);
+}
+
+function resolveOverlayPosition(overlayConfig, workArea) {
+  const size = { width: overlayConfig?.maxWidth || 320, height: 72 };
+  if (overlayConfig?.x !== null && overlayConfig?.x !== undefined && overlayConfig?.y !== null && overlayConfig?.y !== undefined) {
+    return clampOverlayPosition(overlayConfig.x, overlayConfig.y, size, workArea);
+  }
+  return computeCornerPosition(overlayConfig?.corner || 'br', size, workArea);
 }
 
 module.exports = {
@@ -85,5 +114,7 @@ module.exports = {
   isValidRegion,
   computeCropRect,
   clampOverlayPosition,
+  computeCornerPosition,
+  resolveOverlayPosition,
 };
 

@@ -9,8 +9,9 @@ const DEFAULT_CONFIG = Object.freeze({
   captureMode: 'fullscreen',
   captureRegion: null,
   overlay: {
-    x: 32,
-    y: 32,
+    corner: 'br',
+    x: null,
+    y: null,
     opacity: 0.30,
     fontSize: 14,
     maxWidth: 320,
@@ -26,9 +27,21 @@ const DEFAULT_CONFIG = Object.freeze({
 });
 
 function clamp(value, min, max, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
+}
+
+function clampNullableInt(value, min, max, fallback = null) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(Math.min(max, Math.max(min, num)));
+}
+
+function normalizeOverlayCorner(corner, fallback = 'br') {
+  return ['tl', 'tr', 'bl', 'br', 'custom'].includes(corner) ? corner : fallback;
 }
 
 function normalizeHotkey(value, fallback) {
@@ -70,8 +83,9 @@ function sanitizeConfig(raw = {}) {
     captureMode,
     captureRegion: region,
     overlay: {
-      x: Math.round(clamp(overlayRaw.x, -10000, 10000, DEFAULT_CONFIG.overlay.x)),
-      y: Math.round(clamp(overlayRaw.y, -10000, 10000, DEFAULT_CONFIG.overlay.y)),
+      corner: normalizeOverlayCorner(overlayRaw.corner, DEFAULT_CONFIG.overlay.corner),
+      x: clampNullableInt(overlayRaw.x, -10000, 10000, DEFAULT_CONFIG.overlay.x),
+      y: clampNullableInt(overlayRaw.y, -10000, 10000, DEFAULT_CONFIG.overlay.y),
       opacity: Number(clamp(overlayRaw.opacity, 0.1, 0.95, DEFAULT_CONFIG.overlay.opacity).toFixed(2)),
       fontSize: Math.round(clamp(overlayRaw.fontSize, 11, 24, DEFAULT_CONFIG.overlay.fontSize)),
       maxWidth: Math.round(clamp(overlayRaw.maxWidth, 180, 560, DEFAULT_CONFIG.overlay.maxWidth)),

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('monkeLauncher', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   saveConfig: (patch) => ipcRenderer.invoke('config:save', patch),
+  onConfigUpdated: (cb) => ipcRenderer.on('config:updated', (_e, cfg) => cb(cfg)),
   testKey: (payload) => ipcRenderer.invoke('solver:test-key', payload),
   selectRegion: () => ipcRenderer.invoke('region:select'),
   getDisplays: () => ipcRenderer.invoke('app:get-displays'),

@@ -123,12 +123,19 @@ class AppStateController {
   openSetup() {
     this.abortInFlight();
     this.stopAutoClick();
+    if (this.overlayUnlocked) {
+      const bounds = this.windowManager.getOverlayBounds?.();
+      if (bounds) {
+        this.saveOverlayPosition(bounds.x, bounds.y);
+      }
+    }
     this.mode = 'setup';
     this.overlayVisible = false;
     this.overlayUnlocked = false;
     this.syncSetupHotkeys();
     this.windowManager.hideOverlay();
     this.windowManager.showLauncher();
+    this.windowManager.sendLauncherConfig?.(this.getConfig());
     this.refreshTray();
   }
 
@@ -190,6 +197,12 @@ class AppStateController {
     }
     this.overlayUnlocked = !this.overlayUnlocked;
     this.windowManager.setOverlayLocked(!this.overlayUnlocked);
+    if (!this.overlayUnlocked) {
+      const bounds = this.windowManager.getOverlayBounds?.();
+      if (bounds) {
+        this.saveOverlayPosition(bounds.x, bounds.y);
+      }
+    }
     this.pushOverlayState({
       ...this.lastOverlayState,
       unlocked: this.overlayUnlocked,
@@ -199,7 +212,8 @@ class AppStateController {
   }
 
   saveOverlayPosition(x, y) {
-    const next = this.configStore.save({ overlay: { x, y } });
+    const next = this.configStore.save({ overlay: { corner: 'custom', x, y } });
+    this.windowManager.sendLauncherConfig?.(next);
     return next.overlay;
   }
 

@@ -175,3 +175,27 @@ test('AppStateController toggles AutoClick in active stealth mode without alteri
   ctrl.openSetup();
   assert.equal(autoClickRunning, false);
 });
+
+test('AppStateController saves overlay bounds when locking after drag', () => {
+  const h = createHarness();
+  let savedBounds = { x: 888, y: 555, width: 320, height: 72 };
+  const launcherConfigs = [];
+  h.windowManager.getOverlayBounds = () => savedBounds;
+  h.windowManager.sendLauncherConfig = (cfg) => launcherConfigs.push(cfg);
+
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'A' }) },
+  });
+
+  ctrl.startActive();
+  assert.equal(ctrl.toggleOverlayUnlock(), true);
+  assert.equal(ctrl.toggleOverlayUnlock(), false);
+
+  const persisted = ctrl.getConfig().overlay;
+  assert.equal(persisted.x, 888);
+  assert.equal(persisted.y, 555);
+  assert.equal(persisted.corner, 'custom');
+  assert.equal(launcherConfigs.at(-1).overlay.x, 888);
+});
