@@ -1,0 +1,6 @@
+# Local AI agent tooling & workflow guides
+.agents/
+AGENTS.md
+WORKING_GUIDE.md
+.taste-skill/
+.caveman.json
