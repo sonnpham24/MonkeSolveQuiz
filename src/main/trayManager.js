@@ -105,7 +105,7 @@ class TrayManager {
     this.tray.on('double-click', () => this.handlers?.onOpenSetup?.());
   }
 
-  refresh({ mode, overlayVisible, overlayUnlocked }) {
+  refresh({ mode, overlayVisible, overlayUnlocked, autoClickRunning = false }) {
     if (!this.tray) return;
     const isActive = mode === 'active';
     const menu = this.Menu.buildFromTemplate([
@@ -118,6 +118,10 @@ class TrayManager {
         label: 'Giải câu hỏi ngay',
         enabled: isActive,
         click: () => this.handlers?.onSolve?.(),
+      },
+      {
+        label: autoClickRunning ? 'Dừng AutoClick' : 'Bật AutoClick',
+        click: () => this.handlers?.onToggleAutoClick?.(),
       },
       {
         label: overlayVisible ? 'Ẩn ô đáp án' : 'Hiện ô đáp án',

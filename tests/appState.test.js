@@ -136,3 +136,42 @@ test('AppStateController does not auto-copy on no_question or when autoCopy is d
   await ctrl.solveCurrentScreen();
   assert.deepEqual(h.clipboardWrites, []);
 });
+
+test('AppStateController toggles AutoClick in active stealth mode without altering Quiz Overlay', async () => {
+  const h = createHarness();
+  let autoClickRunning = false;
+  let toggleCount = 0;
+
+  const autoClickEngine = {
+    getState: () => ({ running: autoClickRunning, clicks: 0, error: null }),
+    toggle: async () => {
+      toggleCount += 1;
+      autoClickRunning = !autoClickRunning;
+      return autoClickRunning;
+    },
+    start: async () => true,
+    stop: () => {
+      const was = autoClickRunning;
+      autoClickRunning = false;
+      return was;
+    },
+  };
+
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'A' }) },
+    autoClickEngine,
+  });
+
+  ctrl.startActive();
+  const overlayCountBefore = h.overlayStates.length;
+
+  await ctrl.toggleAutoClick();
+  assert.equal(toggleCount, 1);
+  assert.equal(autoClickRunning, true);
+  assert.equal(h.overlayStates.length, overlayCountBefore);
+
+  ctrl.openSetup();
+  assert.equal(autoClickRunning, false);
+});

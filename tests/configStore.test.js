@@ -19,6 +19,8 @@ test('ConfigStore returns defaults when config file does not exist', () => {
     assert.deepEqual(cfg, DEFAULT_CONFIG);
     assert.equal(cfg.useSearchGrounding, false);
     assert.equal(cfg.hotkeys.solve, 'F5');
+    assert.equal(cfg.autoClick.cps, 100);
+    assert.equal(cfg.autoClick.hotkey, 'F6');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

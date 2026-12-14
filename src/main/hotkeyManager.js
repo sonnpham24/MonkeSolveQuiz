@@ -24,6 +24,7 @@ class HotkeyManager {
       { key: 'solve', accelerator: hotkeys.solve, handler: handlers.solve },
       { key: 'toggleVisibility', accelerator: hotkeys.toggleVisibility, handler: handlers.toggleVisibility },
       { key: 'toggleMove', accelerator: hotkeys.toggleMove, handler: handlers.toggleMove },
+      { key: 'autoClick', accelerator: hotkeys.autoClick, handler: handlers.autoClick },
     ];
 
     for (const entry of entries) {

@@ -39,6 +39,27 @@ body {
   white-space: nowrap;
 }
 
+.point-marker {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: rgba(232, 154, 60, 0.28);
+  pointer-events: none;
+}
+
+.point-marker[hidden] {
+  display: none;
+}
+
+.point-marker .size-badge {
+  left: 16px;
+  top: -6px;
+}
+
 .hint-pill {
   position: fixed;
   top: 20px;

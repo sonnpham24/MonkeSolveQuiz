@@ -12,4 +12,10 @@ contextBridge.exposeInMainWorld('monkeLauncher', {
   checkUpdates: () => ipcRenderer.invoke('updater:check'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   onUpdaterStatus: (cb) => ipcRenderer.on('updater:status', (_e, state) => cb(state)),
+  getAutoClickState: () => ipcRenderer.invoke('autoclick:get-state'),
+  toggleAutoClick: () => ipcRenderer.invoke('autoclick:toggle'),
+  pickClickPoint: () => ipcRenderer.invoke('autoclick:pick-point'),
+  onAutoClickState: (cb) => ipcRenderer.on('autoclick:state', (_e, state) => cb(state)),
+  pauseHotkeys: () => ipcRenderer.invoke('hotkeys:pause'),
+  resumeHotkeys: () => ipcRenderer.invoke('hotkeys:resume'),
 });

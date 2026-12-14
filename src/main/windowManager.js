@@ -170,7 +170,7 @@ class WindowManager {
     this.overlayWindow.webContents.send('overlay:state', state);
   }
 
-  openRegionSelector() {
+  openRegionSelector(mode = 'region') {
     return new Promise((resolve) => {
       if (this.selectorWindow && !this.selectorWindow.isDestroyed()) {
         this.selectorWindow.close();
@@ -204,6 +204,7 @@ class WindowManager {
       this.selectorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector', 'index.html'));
       this.selectorWindow.webContents.once('did-finish-load', () => {
         this.selectorWindow?.webContents.send('selector:init', {
+          mode,
           displayId: targetDisplay.id,
           bounds: targetDisplay.bounds,
         });
@@ -242,6 +243,11 @@ class WindowManager {
   sendLauncherUpdaterState(state) {
     if (!this.launcherWindow || this.launcherWindow.isDestroyed()) return;
     this.launcherWindow.webContents.send('updater:status', state);
+  }
+
+  sendLauncherAutoClickState(state) {
+    if (!this.launcherWindow || this.launcherWindow.isDestroyed()) return;
+    this.launcherWindow.webContents.send('autoclick:state', state);
   }
 
   destroyAll() {

@@ -1,5 +1,5 @@
 class AppStateController {
-  constructor({ configStore, captureService, solver, windowManager, hotkeyManager, trayManager, clipboard }) {
+  constructor({ configStore, captureService, solver, windowManager, hotkeyManager, trayManager, clipboard, autoClickEngine = null }) {
     this.configStore = configStore;
     this.captureService = captureService;
     this.solver = solver;
@@ -7,10 +7,12 @@ class AppStateController {
     this.hotkeyManager = hotkeyManager;
     this.trayManager = trayManager;
     this.clipboard = clipboard;
+    this.autoClickEngine = autoClickEngine;
 
     this.mode = 'setup'; // 'setup' | 'active'
     this.overlayVisible = false;
     this.overlayUnlocked = false;
+    this.hotkeysPaused = false;
     this.inFlightAbort = null;
     this.solveSeq = 0;
     this.lastOverlayState = {
@@ -28,19 +30,57 @@ class AppStateController {
   updateConfig(patch) {
     const next = this.configStore.save(patch);
     this.windowManager.applyOverlayConfig(next.overlay);
-    if (this.mode === 'active') {
-      const hotkeyResult = this.registerActiveHotkeys(next.hotkeys);
+    if (!this.hotkeysPaused) {
+      if (this.mode === 'active') {
+        const hotkeyResult = this.registerActiveHotkeys(next);
+        return { config: next, hotkeyResult };
+      }
+      const hotkeyResult = this.syncSetupHotkeys(next);
       return { config: next, hotkeyResult };
     }
     return { config: next, hotkeyResult: { ok: true, failures: [] } };
   }
 
-  registerActiveHotkeys(hotkeys) {
-    return this.hotkeyManager.registerAll(hotkeys, {
-      solve: () => this.solveCurrentScreen(),
-      toggleVisibility: () => this.toggleOverlayVisibility(),
-      toggleMove: () => this.toggleOverlayUnlock(),
-    });
+  syncSetupHotkeys(config = this.getConfig()) {
+    if (this.hotkeysPaused) {
+      return { ok: true, failures: [] };
+    }
+    if (!this.autoClickEngine) {
+      this.hotkeyManager.unregisterAll();
+      return { ok: true, failures: [] };
+    }
+    return this.hotkeyManager.registerAll(
+      { autoClick: config.autoClick?.hotkey },
+      { autoClick: () => this.toggleAutoClick() }
+    );
+  }
+
+  pauseHotkeys() {
+    this.hotkeysPaused = true;
+    this.hotkeyManager.unregisterAll();
+  }
+
+  resumeHotkeys() {
+    this.hotkeysPaused = false;
+    const cfg = this.getConfig();
+    return this.mode === 'active' ? this.registerActiveHotkeys(cfg) : this.syncSetupHotkeys(cfg);
+  }
+
+  registerActiveHotkeys(config) {
+    const hotkeys = config.hotkeys || config;
+    const autoClickHotkey = config.autoClick?.hotkey;
+    return this.hotkeyManager.registerAll(
+      {
+        ...hotkeys,
+        autoClick: autoClickHotkey,
+      },
+      {
+        solve: () => this.solveCurrentScreen(),
+        toggleVisibility: () => this.toggleOverlayVisibility(),
+        toggleMove: () => this.toggleOverlayUnlock(),
+        autoClick: this.autoClickEngine ? () => this.toggleAutoClick() : undefined,
+      }
+    );
   }
 
   startActive() {
@@ -63,13 +103,9 @@ class AppStateController {
       copied: false,
     });
 
-    const hotkeyResult = this.registerActiveHotkeys(config.hotkeys);
+    const hotkeyResult = this.registerActiveHotkeys(config);
     this.trayManager.ensureCreated(this.getTrayHandlers());
-    this.trayManager.refresh({
-      mode: this.mode,
-      overlayVisible: this.overlayVisible,
-      overlayUnlocked: this.overlayUnlocked,
-    });
+    this.refreshTray();
 
     if (!hotkeyResult.ok) {
       const failedNames = hotkeyResult.failures.map((f) => f.accelerator).join(', ');
@@ -86,17 +122,50 @@ class AppStateController {
 
   openSetup() {
     this.abortInFlight();
+    this.stopAutoClick();
     this.mode = 'setup';
     this.overlayVisible = false;
     this.overlayUnlocked = false;
-    this.hotkeyManager.unregisterAll();
+    this.syncSetupHotkeys();
     this.windowManager.hideOverlay();
     this.windowManager.showLauncher();
+    this.refreshTray();
+  }
+
+  refreshTray() {
     this.trayManager.refresh({
       mode: this.mode,
-      overlayVisible: false,
-      overlayUnlocked: false,
+      overlayVisible: this.overlayVisible,
+      overlayUnlocked: this.overlayUnlocked,
+      autoClickRunning: this.getAutoClickState().running,
     });
+  }
+
+  getAutoClickState() {
+    return this.autoClickEngine
+      ? this.autoClickEngine.getState()
+      : { running: false, clicks: 0, error: null };
+  }
+
+  async toggleAutoClick() {
+    if (!this.autoClickEngine) return false;
+    const res = await this.autoClickEngine.toggle(this.getConfig().autoClick);
+    this.refreshTray();
+    return res;
+  }
+
+  async startAutoClick() {
+    if (!this.autoClickEngine) return false;
+    const res = await this.autoClickEngine.start(this.getConfig().autoClick);
+    this.refreshTray();
+    return res;
+  }
+
+  stopAutoClick() {
+    if (!this.autoClickEngine) return false;
+    const res = this.autoClickEngine.stop();
+    this.refreshTray();
+    return res;
   }
 
   toggleOverlayVisibility() {
@@ -109,11 +178,7 @@ class AppStateController {
     } else {
       this.windowManager.hideOverlay();
     }
-    this.trayManager.refresh({
-      mode: this.mode,
-      overlayVisible: this.overlayVisible,
-      overlayUnlocked: this.overlayUnlocked,
-    });
+    this.refreshTray();
     return this.overlayVisible;
   }
 
@@ -129,11 +194,7 @@ class AppStateController {
       ...this.lastOverlayState,
       unlocked: this.overlayUnlocked,
     });
-    this.trayManager.refresh({
-      mode: this.mode,
-      overlayVisible: this.overlayVisible,
-      overlayUnlocked: this.overlayUnlocked,
-    });
+    this.refreshTray();
     return this.overlayUnlocked;
   }
 
@@ -240,6 +301,7 @@ class AppStateController {
       onToggleVisibility: () => this.toggleOverlayVisibility(),
       onToggleUnlock: () => this.toggleOverlayUnlock(),
       onSolve: () => this.solveCurrentScreen(),
+      onToggleAutoClick: () => this.toggleAutoClick(),
     };
   }
 }

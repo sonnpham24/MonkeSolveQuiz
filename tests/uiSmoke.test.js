@@ -72,3 +72,15 @@ test('createIcoBuffer produces a valid multi-size Windows ICO header and entries
   assert.equal(ico.readUInt8(6 + 16 * 3), 0); // 256px encoded as 0 in ICO spec
 });
 
+test('AutoClicker UI tab and Win32 SendInput worker script are present and valid', () => {
+  const launcherHtml = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/index.html'), 'utf8');
+  assert.match(launcherHtml, /id="panelClicker"/);
+  assert.match(launcherHtml, /id="acRateInput"[^>]*value="100"/);
+
+  const workerPs1 = fs.readFileSync(path.join(ROOT, 'src/main/win32ClickWorker.ps1'), 'utf8');
+  assert.match(workerPs1, /SendInput/);
+  assert.match(workerPs1, /SetCursorPos/);
+  assert.match(workerPs1, /timeBeginPeriod/);
+  assert.match(workerPs1, /SetProcessDpiAwarenessContext/);
+});
+

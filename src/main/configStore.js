@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { DEFAULT_AUTO_CLICK_CONFIG, sanitizeAutoClickConfig } = require('./clickConfig');
 
 const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
@@ -21,6 +22,7 @@ const DEFAULT_CONFIG = Object.freeze({
     toggleVisibility: 'CommandOrControl+Shift+H',
     toggleMove: 'CommandOrControl+Shift+M',
   },
+  autoClick: { ...DEFAULT_AUTO_CLICK_CONFIG },
 });
 
 function clamp(value, min, max, fallback) {
@@ -85,6 +87,7 @@ function sanitizeConfig(raw = {}) {
       toggleVisibility: normalizeHotkey(hotkeysRaw.toggleVisibility, DEFAULT_CONFIG.hotkeys.toggleVisibility),
       toggleMove: normalizeHotkey(hotkeysRaw.toggleMove, DEFAULT_CONFIG.hotkeys.toggleMove),
     },
+    autoClick: sanitizeAutoClickConfig(raw.autoClick),
   };
 }
 
@@ -99,6 +102,10 @@ function mergeConfig(base, patch) {
     hotkeys: {
       ...(base.hotkeys || {}),
       ...((patch && patch.hotkeys) || {}),
+    },
+    autoClick: {
+      ...(base.autoClick || {}),
+      ...((patch && patch.autoClick) || {}),
     },
   });
 }
