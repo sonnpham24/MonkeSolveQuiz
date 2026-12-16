@@ -94,3 +94,13 @@ test('Answer overlay and Launcher live preview use white background with high-co
   assert.match(launcherCss, /\.preview-overlay[\s\S]*color:\s*#141210;/);
 });
 
+test('Launcher enables Mouse 4/5 capture exclusively on hkSolve and guards app-command back/forward', () => {
+  const launcherJs = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/launcher.js'), 'utf8');
+  const windowMgrJs = fs.readFileSync(path.join(ROOT, 'src/main/windowManager.js'), 'utf8');
+
+  assert.match(launcherJs, /mouseEventToAccelerator/);
+  assert.match(launcherJs, /bindHotkeyField\(el\.hkSolve,[^\n]*allowMouse:\s*true/);
+  assert.equal(/^bindHotkeyField\(el\.(hkVisibility|hkMove|acHotkeyInput),[^\n]*allowMouse:\s*true/m.test(launcherJs), false);
+  assert.match(windowMgrJs, /app-command/);
+});
+

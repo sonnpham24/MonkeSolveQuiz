@@ -201,7 +201,7 @@ if (!gotLock) {
   app.on('will-quit', () => {
     captureService?.dispose();
     autoClickEngine?.dispose();
-    hotkeyManager?.unregisterAll();
+    hotkeyManager?.dispose();
     trayManager?.destroy();
     windowManager?.destroyAll();
   });

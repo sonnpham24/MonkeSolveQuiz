@@ -237,15 +237,19 @@ async function patchConfig(patch) {
   }
 }
 
-function eventToAccelerator(ev) {
+function collectModifiers(ev) {
   const mods = [];
   if (ev.ctrlKey || ev.metaKey) mods.push('CommandOrControl');
   if (ev.altKey) mods.push('Alt');
   if (ev.shiftKey) mods.push('Shift');
+  return mods;
+}
 
+function eventToAccelerator(ev) {
   const key = ev.key;
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return null;
 
+  const mods = collectModifiers(ev);
   let normalized = key;
   if (key === ' ') normalized = 'Space';
   else if (key.length === 1) normalized = key.toUpperCase();
@@ -257,7 +261,13 @@ function eventToAccelerator(ev) {
   return [...mods, normalized].join('+');
 }
 
-function bindHotkeyField(inputEl, onSelect) {
+function mouseEventToAccelerator(ev) {
+  if (ev.button !== 3 && ev.button !== 4) return null;
+  const buttonName = ev.button === 3 ? 'Mouse4' : 'Mouse5';
+  return [...collectModifiers(ev), buttonName].join('+');
+}
+
+function bindHotkeyField(inputEl, onSelect, { allowMouse = false } = {}) {
   inputEl.addEventListener('focus', () => window.monkeLauncher?.pauseHotkeys());
   inputEl.addEventListener('blur', () => window.monkeLauncher?.resumeHotkeys());
   inputEl.addEventListener('keydown', async (ev) => {
@@ -271,6 +281,23 @@ function bindHotkeyField(inputEl, onSelect) {
     await onSelect(acc);
     inputEl.blur();
   });
+
+  if (allowMouse) {
+    const handleMouseButton = async (ev) => {
+      if (document.activeElement !== inputEl) return;
+      if (ev.button !== 3 && ev.button !== 4) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.type !== 'mousedown') return;
+      const acc = mouseEventToAccelerator(ev);
+      if (!acc) return;
+      await onSelect(acc);
+      inputEl.blur();
+    };
+    document.addEventListener('mousedown', handleMouseButton, true);
+    document.addEventListener('mouseup', handleMouseButton, true);
+    document.addEventListener('auxclick', handleMouseButton, true);
+  }
 }
 
 el.toggleKeyBtn.addEventListener('click', () => {
@@ -380,7 +407,7 @@ el.excludeCaptureToggle.addEventListener('change', () => {
   patchConfig({ overlay: { excludeFromCapture: el.excludeCaptureToggle.checked } });
 });
 
-bindHotkeyField(el.hkSolve, (acc) => patchConfig({ hotkeys: { solve: acc } }));
+bindHotkeyField(el.hkSolve, (acc) => patchConfig({ hotkeys: { solve: acc } }), { allowMouse: true });
 bindHotkeyField(el.hkVisibility, (acc) => patchConfig({ hotkeys: { toggleVisibility: acc } }));
 bindHotkeyField(el.hkMove, (acc) => patchConfig({ hotkeys: { toggleMove: acc } }));
 bindHotkeyField(el.acHotkeyInput, (acc) => patchConfig({ autoClick: { hotkey: acc } }));

@@ -68,3 +68,4 @@ function createPowershellWorker(scriptPath) {
 module.exports = {
   createPowershellWorker,
 };
+

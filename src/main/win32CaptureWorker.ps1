@@ -138,3 +138,4 @@ public static class MonkeCaptureWorker
 
 Add-Type -TypeDefinition $code -Language CSharp -ReferencedAssemblies System.Drawing
 [MonkeCaptureWorker]::Run()
+

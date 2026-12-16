@@ -42,6 +42,11 @@ class WindowManager {
     });
 
     this.launcherWindow.loadFile(path.join(__dirname, '..', 'renderer', 'launcher', 'index.html'));
+    this.launcherWindow.on('app-command', (ev, cmd) => {
+      if (cmd === 'browser-backward' || cmd === 'browser-forward') {
+        ev.preventDefault();
+      }
+    });
     this.launcherWindow.on('closed', () => {
       this.launcherWindow = null;
     });

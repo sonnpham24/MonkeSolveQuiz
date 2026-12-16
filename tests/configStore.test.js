@@ -133,3 +133,16 @@ test('ConfigStore persists full overlay customization across new store instances
   }
 });
 
+test('ConfigStore persists Mouse4/Mouse5 solve hotkey across restarts', () => {
+  const { dir, filePath } = makeTempConfigPath();
+  try {
+    const first = new ConfigStore({ filePath });
+    first.save({ hotkeys: { solve: 'CommandOrControl+Mouse4' } });
+
+    const second = new ConfigStore({ filePath });
+    assert.equal(second.load().hotkeys.solve, 'CommandOrControl+Mouse4');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

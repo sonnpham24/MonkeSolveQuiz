@@ -121,3 +121,4 @@ test('win32CaptureWorker.ps1 uses high-quality bicubic scaling and JPEG quality 
   assert.match(script, /SetProcessDpiAwarenessContext/);
   assert.match(script, /Encoder\.Quality,\s*85L/);
 });
+
