@@ -16,6 +16,7 @@ class AppStateController {
     this.inFlightAbort = null;
     this.solveSeq = 0;
     this.cachedConfig = null;
+    this.activeKeySlot = 'primary'; // 'primary' | 'secondary'
     this.lastOverlayState = {
       status: 'idle',
       text: 'Sẵn sàng',
@@ -97,6 +98,7 @@ class AppStateController {
     this.mode = 'active';
     this.overlayVisible = true;
     this.overlayUnlocked = false;
+    this.activeKeySlot = 'primary';
 
     this.windowManager.hideLauncher();
     this.windowManager.showOverlay(config.overlay);
@@ -139,6 +141,7 @@ class AppStateController {
     this.mode = 'setup';
     this.overlayVisible = false;
     this.overlayUnlocked = false;
+    this.activeKeySlot = 'primary';
     this.syncSetupHotkeys();
     this.windowManager.hideOverlay();
     this.windowManager.showLauncher();
@@ -269,12 +272,16 @@ class AppStateController {
       copied: false,
     });
 
+    const hasBackup = Boolean(config.secondaryApiKey && config.secondaryApiKey !== config.apiKey);
+    const usedSlot = this.activeKeySlot === 'secondary' && hasBackup ? 'secondary' : 'primary';
+    const activeApiKey = usedSlot === 'secondary' ? config.secondaryApiKey : config.apiKey;
+
     try {
       const imageBuffer = await this.captureService.capture(config);
       if (controller.signal.aborted || seq !== this.solveSeq) return null;
 
       const result = await this.solver.solveQuizImage({
-        apiKey: config.apiKey,
+        apiKey: activeApiKey,
         model: config.model,
         useSearchGrounding: config.useSearchGrounding,
         imageBuffer,
@@ -300,6 +307,9 @@ class AppStateController {
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted || seq !== this.solveSeq) {
         return null;
+      }
+      if (err?.status === 503 && hasBackup) {
+        this.activeKeySlot = usedSlot === 'secondary' ? 'primary' : 'secondary';
       }
       const msg = err?.message || 'Lỗi giải câu hỏi';
       console.error('[MonkeSolveQuiz]', msg);

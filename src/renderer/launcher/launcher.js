@@ -8,6 +8,10 @@ const el = {
   toggleKeyBtn: document.getElementById('toggleKeyBtn'),
   testKeyBtn: document.getElementById('testKeyBtn'),
   keyStatus: document.getElementById('keyStatus'),
+  secondaryApiKeyInput: document.getElementById('secondaryApiKeyInput'),
+  toggleSecondaryKeyBtn: document.getElementById('toggleSecondaryKeyBtn'),
+  testSecondaryKeyBtn: document.getElementById('testSecondaryKeyBtn'),
+  secondaryKeyStatus: document.getElementById('secondaryKeyStatus'),
   modelSelect: document.getElementById('modelSelect'),
   searchGroundingToggle: document.getElementById('searchGroundingToggle'),
   modeFullscreen: document.getElementById('modeFullscreen'),
@@ -178,6 +182,7 @@ function inferCornerFromCoords(x, y, workArea) {
 function renderConfig(cfg) {
   currentConfig = cfg;
   el.apiKeyInput.value = cfg.apiKey || '';
+  el.secondaryApiKeyInput.value = cfg.secondaryApiKey || '';
   el.modelSelect.value = cfg.model || 'gemini-2.5-flash';
   el.searchGroundingToggle.checked = Boolean(cfg.useSearchGrounding);
 
@@ -300,26 +305,44 @@ function bindHotkeyField(inputEl, onSelect, { allowMouse = false } = {}) {
   }
 }
 
-el.toggleKeyBtn.addEventListener('click', () => {
-  const isHidden = el.apiKeyInput.type === 'password';
-  el.apiKeyInput.type = isHidden ? 'text' : 'password';
-  el.toggleKeyBtn.textContent = isHidden ? 'Ẩn' : 'Hiện';
+function bindApiKeyControls({ inputEl, toggleBtn, testBtn, statusEl, fieldName }) {
+  toggleBtn.addEventListener('click', () => {
+    const isHidden = inputEl.type === 'password';
+    inputEl.type = isHidden ? 'text' : 'password';
+    toggleBtn.textContent = isHidden ? 'Ẩn' : 'Hiện';
+  });
+
+  inputEl.addEventListener('change', () => {
+    patchConfig({ [fieldName]: inputEl.value.trim() });
+  });
+
+  testBtn.addEventListener('click', async () => {
+    if (!window.monkeLauncher) return;
+    const keyVal = inputEl.value.trim();
+    const model = el.modelSelect.value;
+    await patchConfig({ [fieldName]: keyVal, model });
+    statusEl.className = 'status-line';
+    statusEl.textContent = 'Đang kiểm tra...';
+    const result = await window.monkeLauncher.testKey({ apiKey: keyVal, model });
+    statusEl.className = `status-line ${result.ok ? 'status-line--ok' : 'status-line--err'}`;
+    statusEl.textContent = result.message;
+  });
+}
+
+bindApiKeyControls({
+  inputEl: el.apiKeyInput,
+  toggleBtn: el.toggleKeyBtn,
+  testBtn: el.testKeyBtn,
+  statusEl: el.keyStatus,
+  fieldName: 'apiKey',
 });
 
-el.apiKeyInput.addEventListener('change', () => {
-  patchConfig({ apiKey: el.apiKeyInput.value.trim() });
-});
-
-el.testKeyBtn.addEventListener('click', async () => {
-  if (!window.monkeLauncher) return;
-  const apiKey = el.apiKeyInput.value.trim();
-  const model = el.modelSelect.value;
-  await patchConfig({ apiKey, model });
-  el.keyStatus.className = 'status-line';
-  el.keyStatus.textContent = 'Đang kiểm tra...';
-  const result = await window.monkeLauncher.testKey({ apiKey, model });
-  el.keyStatus.className = `status-line ${result.ok ? 'status-line--ok' : 'status-line--err'}`;
-  el.keyStatus.textContent = result.message;
+bindApiKeyControls({
+  inputEl: el.secondaryApiKeyInput,
+  toggleBtn: el.toggleSecondaryKeyBtn,
+  testBtn: el.testSecondaryKeyBtn,
+  statusEl: el.secondaryKeyStatus,
+  fieldName: 'secondaryApiKey',
 });
 
 el.modelSelect.addEventListener('change', () => {
@@ -514,6 +537,7 @@ el.startBtn.addEventListener('click', async () => {
   el.startError.textContent = '';
   await patchConfig({
     apiKey: el.apiKeyInput.value.trim(),
+    secondaryApiKey: el.secondaryApiKeyInput.value.trim(),
     model: el.modelSelect.value,
     useSearchGrounding: el.searchGroundingToggle.checked,
     overlay: {

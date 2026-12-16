@@ -47,10 +47,20 @@
             <label for="apiKeyInput">Gemini API key</label>
             <div class="input-row">
               <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
-              <button id="toggleKeyBtn" type="button" class="btn btn--secondary" aria-label="Hiện hoặc ẩn API key">Hiện</button>
+              <button id="toggleKeyBtn" type="button" class="btn btn--secondary" aria-label="Hiện hoặc ẩn API key chính">Hiện</button>
               <button id="testKeyBtn" type="button" class="btn btn--secondary">Kiểm tra</button>
             </div>
             <p id="keyStatus" class="status-line" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <label for="secondaryApiKeyInput">API key phụ (tùy chọn)</label>
+            <div class="input-row">
+              <input id="secondaryApiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="AIza... (đổi khi gặp 503)">
+              <button id="toggleSecondaryKeyBtn" type="button" class="btn btn--secondary" aria-label="Hiện hoặc ẩn API key phụ">Hiện</button>
+              <button id="testSecondaryKeyBtn" type="button" class="btn btn--secondary">Kiểm tra</button>
+            </div>
+            <p id="secondaryKeyStatus" class="status-line" role="status" aria-live="polite"></p>
           </div>
 
           <div class="ai-row">

@@ -146,3 +146,27 @@ test('ConfigStore persists Mouse4/Mouse5 solve hotkey across restarts', () => {
   }
 });
 
+test('ConfigStore encrypts secondaryApiKey cleanly and clears stale ciphertext when emptied', () => {
+  const { dir, filePath } = makeTempConfigPath();
+  const mockSafeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (txt) => Buffer.from(`enc:${txt}`, 'utf8'),
+    decryptString: (buf) => buf.toString('utf8').replace(/^enc:/, ''),
+  };
+  try {
+    const store = new ConfigStore({ filePath, safeStorage: mockSafeStorage });
+    store.save({ apiKey: 'primary-secret', secondaryApiKey: 'backup-secret' });
+
+    const raw = fs.readFileSync(filePath, 'utf8');
+    assert.equal(raw.includes('backup-secret'), false);
+    assert.equal(store.load().secondaryApiKey, 'backup-secret');
+
+    store.save({ secondaryApiKey: '' });
+    const parsedAfterClear = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.equal(parsedAfterClear.encryptedSecondaryApiKey, undefined);
+    assert.equal(store.load().secondaryApiKey, '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

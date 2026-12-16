@@ -4,6 +4,7 @@ const { DEFAULT_AUTO_CLICK_CONFIG, sanitizeAutoClickConfig } = require('./clickC
 
 const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
+  secondaryApiKey: '',
   model: 'gemini-2.5-flash',
   useSearchGrounding: false,
   captureMode: 'fullscreen',
@@ -76,6 +77,9 @@ function sanitizeConfig(raw = {}) {
 
   return {
     apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : DEFAULT_CONFIG.apiKey,
+    secondaryApiKey: typeof raw.secondaryApiKey === 'string'
+      ? raw.secondaryApiKey.trim()
+      : DEFAULT_CONFIG.secondaryApiKey,
     model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : DEFAULT_CONFIG.model,
     useSearchGrounding: typeof raw.useSearchGrounding === 'boolean'
       ? raw.useSearchGrounding
@@ -138,16 +142,26 @@ class ConfigStore {
     }
   }
 
-  decryptApiKey(stored) {
-    if (stored.encryptedApiKey && this.canEncrypt()) {
+  decryptSecret(stored, encryptedProp, plainProp) {
+    if (stored[encryptedProp] && this.canEncrypt()) {
       try {
-        const buf = Buffer.from(stored.encryptedApiKey, 'base64');
+        const buf = Buffer.from(stored[encryptedProp], 'base64');
         return this.safeStorage.decryptString(buf);
       } catch {
         return '';
       }
     }
-    return typeof stored.apiKey === 'string' ? stored.apiKey : '';
+    return typeof stored[plainProp] === 'string' ? stored[plainProp] : '';
+  }
+
+  encryptSecret(target, plainValue, encryptedProp, plainProp) {
+    if (plainValue && this.canEncrypt()) {
+      const encrypted = this.safeStorage.encryptString(plainValue);
+      target[encryptedProp] = Buffer.from(encrypted).toString('base64');
+      delete target[plainProp];
+    } else {
+      delete target[encryptedProp];
+    }
   }
 
   load() {
@@ -157,8 +171,9 @@ class ConfigStore {
       }
       const rawText = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(rawText);
-      const apiKey = this.decryptApiKey(parsed);
-      return sanitizeConfig({ ...parsed, apiKey });
+      const apiKey = this.decryptSecret(parsed, 'encryptedApiKey', 'apiKey');
+      const secondaryApiKey = this.decryptSecret(parsed, 'encryptedSecondaryApiKey', 'secondaryApiKey');
+      return sanitizeConfig({ ...parsed, apiKey, secondaryApiKey });
     } catch {
       return sanitizeConfig();
     }
@@ -169,11 +184,8 @@ class ConfigStore {
     const next = mergeConfig(current, patch);
     const toPersist = { ...next };
 
-    if (next.apiKey && this.canEncrypt()) {
-      const encrypted = this.safeStorage.encryptString(next.apiKey);
-      toPersist.encryptedApiKey = Buffer.from(encrypted).toString('base64');
-      delete toPersist.apiKey;
-    }
+    this.encryptSecret(toPersist, next.apiKey, 'encryptedApiKey', 'apiKey');
+    this.encryptSecret(toPersist, next.secondaryApiKey, 'encryptedSecondaryApiKey', 'secondaryApiKey');
 
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmpPath = `${this.filePath}.tmp`;
