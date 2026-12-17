@@ -181,14 +181,18 @@ test('testApiKey checks model endpoint health', async () => {
   assert.match(badRes.message, /không hợp lệ/);
 });
 
-test('listAvailableModels filters non-quiz models and testApiKey suggests working model on 404', async () => {
+test('listAvailableModels filters non-quiz models and testApiKey probes generateContent on 404 to skip restricted 2.5 models', async () => {
   const mockFetch = async (url) => {
-    if (url.includes('/models/gemini-2.5-flash?')) {
+    // Both 2.5-flash and 2.5-flash-lite appear in models.list yet reject :generateContent with 404 on new keys
+    if (url.includes('/models/gemini-2.5-flash:generateContent') || url.includes('/models/gemini-2.5-flash-lite:generateContent')) {
       return {
         ok: false,
         status: 404,
-        json: async () => ({ error: { message: 'This model models/gemini-2.5-flash is no longer available to new users' } }),
+        json: async () => ({ error: { message: 'This model is no longer available to new users' } }),
       };
+    }
+    if (url.includes('/models/gemini-3-flash:generateContent')) {
+      return { ok: true, json: async () => ({}) };
     }
     return {
       ok: true,
@@ -214,12 +218,13 @@ test('listAvailableModels filters non-quiz models and testApiKey suggests workin
 
   const probe = await testApiKey({
     apiKey: 'new-key',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-2.5-flash-lite',
     preferLite: true,
     fetchFn: mockFetch,
   });
   assert.equal(probe.ok, false);
   assert.equal(probe.notFoundModel, true);
-  assert.equal(probe.suggestedModel, 'gemini-2.5-flash-lite');
+  assert.equal(probe.verifiedSuggestion, true);
+  assert.equal(probe.suggestedModel, 'gemini-3-flash');
 });
 

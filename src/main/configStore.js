@@ -6,7 +6,7 @@ const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
   secondaryApiKey: '',
   model: 'gemini-2.5-flash',
-  secondaryModel: 'gemini-2.5-flash-lite',
+  secondaryModel: 'gemini-3.5-flash-lite',
   useSearchGrounding: false,
   captureMode: 'fullscreen',
   captureRegion: null,

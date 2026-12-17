@@ -98,13 +98,13 @@ function isQuizCompatibleModel(modelObj) {
 
 function modelScore(id, preferLite = false) {
   let score = 0;
-  if (id.includes('flash')) score += 100;
-  if (preferLite && id.includes('lite')) score += 40;
-  if (!preferLite && id.includes('flash') && !id.includes('lite')) score += 20;
-  if (id.includes('pro')) score += 10;
   const verMatch = id.match(/gemini-(\d+(?:\.\d+)?)/);
-  if (verMatch) score += Number(verMatch[1]) * 5;
-  if (/preview|exp/i.test(id)) score -= 4;
+  if (verMatch) score += Number(verMatch[1]) * 100;
+  if (id.includes('flash')) score += 50;
+  if (preferLite && id.includes('lite')) score += 12;
+  if (!preferLite && id.includes('flash') && !id.includes('lite')) score += 8;
+  if (id.includes('pro')) score += 10;
+  if (/preview|exp/i.test(id)) score -= 15;
   return score;
 }
 
@@ -269,37 +269,71 @@ async function solveQuizImage({
   return parseSolverResponse(rawText);
 }
 
+async function probeModelGenerate({ apiKey, model, fetchFn = globalThis.fetch }) {
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+    generationConfig: { maxOutputTokens: 16 },
+  };
+  if (model.includes('2.5') && model.includes('flash')) {
+    body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const response = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (response.ok) {
+    return { ok: true, status: response.status, detail: '' };
+  }
+
+  let detail = '';
+  try {
+    const errJson = await response.json();
+    detail = errJson?.error?.message || '';
+  } catch {
+    detail = '';
+  }
+  return { ok: false, status: response.status, detail };
+}
+
 async function testApiKey({ apiKey, model = 'gemini-2.5-flash', preferLite = false, fetchFn = globalThis.fetch }) {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, message: 'Vui lòng nhập API key' };
   }
-  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey.trim())}`;
   try {
-    const response = await fetchFn(url, { method: 'GET' });
-    if (!response.ok) {
-      let detail = '';
-      try {
-        const errJson = await response.json();
-        detail = errJson?.error?.message || '';
-      } catch {
-        detail = '';
-      }
-      if (response.status === 404) {
-        const listed = await listAvailableModels({ apiKey, fetchFn });
-        if (listed.ok && listed.models.length > 0) {
-          const suggestedModel = pickRecommendedFlashModel(listed.models, { preferLite });
-          return {
-            ok: false,
-            notFoundModel: true,
-            availableModels: listed.models,
-            suggestedModel,
-            message: `${model} không khả dụng cho key này (gợi ý: ${suggestedModel})`,
-          };
+    const probe = await probeModelGenerate({ apiKey, model, fetchFn });
+    if (probe.ok) {
+      return { ok: true, message: `Kết nối ${model} thành công` };
+    }
+
+    if (probe.status === 404) {
+      const listed = await listAvailableModels({ apiKey, fetchFn });
+      if (listed.ok && listed.models.length > 0) {
+        const candidates = [...listed.models]
+          .filter((m) => m.id !== model)
+          .sort((a, b) => modelScore(b.id, preferLite) - modelScore(a.id, preferLite))
+          .slice(0, 8);
+
+        for (const candidate of candidates) {
+          const candProbe = await probeModelGenerate({ apiKey, model: candidate.id, fetchFn });
+          if (candProbe.ok) {
+            return {
+              ok: false,
+              notFoundModel: true,
+              verifiedSuggestion: true,
+              availableModels: listed.models,
+              suggestedModel: candidate.id,
+              message: `${model} không khả dụng cho key này (gợi ý: ${candidate.id})`,
+            };
+          }
         }
       }
-      return { ok: false, message: formatHttpError(response.status, detail) };
     }
-    return { ok: true, message: `Kết nối ${model} thành công` };
+
+    return { ok: false, message: formatHttpError(probe.status, probe.detail) };
   } catch (err) {
     return { ok: false, message: `Lỗi kết nối: ${err.message}` };
   }
@@ -313,6 +347,7 @@ module.exports = {
   isQuizCompatibleModel,
   pickRecommendedFlashModel,
   listAvailableModels,
+  probeModelGenerate,
   buildGeminiPayload,
   solveQuizImage,
   testApiKey,

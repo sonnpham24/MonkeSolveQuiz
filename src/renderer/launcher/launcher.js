@@ -230,7 +230,7 @@ function renderConfig(cfg) {
   el.apiKeyInput.value = cfg.apiKey || '';
   el.secondaryApiKeyInput.value = cfg.secondaryApiKey || '';
   const primaryModel = cfg.model || 'gemini-2.5-flash';
-  const secondaryModel = cfg.secondaryModel || 'gemini-2.5-flash-lite';
+  const secondaryModel = cfg.secondaryModel || 'gemini-3.5-flash-lite';
   ensureSelectOption(el.modelSelect, primaryModel);
   ensureSelectOption(el.secondaryModelSelect, secondaryModel);
   el.modelSelect.value = primaryModel;
@@ -383,10 +383,14 @@ function bindApiKeyControls({ inputEl, toggleBtn, testBtn, statusEl, fieldName, 
     if (!result.ok && result.notFoundModel && Array.isArray(result.availableModels) && result.suggestedModel) {
       populateModelSelect(modelSelectEl, result.availableModels, result.suggestedModel, preferLite);
       await patchConfig({ [fieldName]: keyVal, [modelField]: result.suggestedModel });
-      const retry = await window.monkeLauncher.testKey({ apiKey: keyVal, model: result.suggestedModel, preferLite });
-      result = retry.ok
-        ? { ok: true, message: `Tự chọn ${result.suggestedModel} · ${retry.message}` }
-        : retry;
+      if (result.verifiedSuggestion) {
+        result = { ok: true, message: `Tự chọn ${result.suggestedModel} · Kết nối ${result.suggestedModel} thành công` };
+      } else {
+        const retry = await window.monkeLauncher.testKey({ apiKey: keyVal, model: result.suggestedModel, preferLite });
+        result = retry.ok
+          ? { ok: true, message: `Tự chọn ${result.suggestedModel} · ${retry.message}` }
+          : retry;
+      }
     } else if (result.ok) {
       syncModelsForKey({ keyVal, selectEl: modelSelectEl, modelField, preferLite });
     }
