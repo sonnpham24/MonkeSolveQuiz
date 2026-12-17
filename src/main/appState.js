@@ -115,6 +115,7 @@ class AppStateController {
     this.refreshTray();
     this.captureService?.prewarm?.().catch?.(() => {});
     this.autoClickEngine?.prewarm?.().catch?.(() => {});
+    this.verifySecondaryModelInBackground(config);
 
     if (!hotkeyResult.ok) {
       const failedNames = hotkeyResult.failures.map((f) => f.accelerator).join(', ');
@@ -226,6 +227,21 @@ class AppStateController {
     this.cachedConfig = next;
     this.windowManager.sendLauncherConfig?.(next);
     return next.overlay;
+  }
+
+  verifySecondaryModelInBackground(config) {
+    if (!config?.secondaryApiKey || !this.solver?.testApiKey) return;
+    const model = config.secondaryModel || config.model;
+    Promise.resolve()
+      .then(() => this.solver.testApiKey({ apiKey: config.secondaryApiKey, model, preferLite: true }))
+      .then((res) => {
+        if (res && !res.ok && res.notFoundModel && res.suggestedModel && res.suggestedModel !== model) {
+          const next = this.configStore.save({ secondaryModel: res.suggestedModel });
+          this.cachedConfig = next;
+          this.windowManager.sendLauncherConfig?.(next);
+        }
+      })
+      .catch(() => {});
   }
 
   pushOverlayState(state) {

@@ -348,3 +348,33 @@ test('AppStateController keeps primary key on 503 when secondaryApiKey is absent
   await ctrl.solveCurrentScreen();
   assert.deepEqual(usedKeys, ['only-key', 'only-key']);
 });
+
+test('AppStateController auto-heals stale 404 secondaryModel in background on startActive', async () => {
+  const h = createHarness({
+    apiKey: 'primary-key',
+    secondaryApiKey: 'new-account-key',
+    model: 'gemini-2.5-flash',
+    secondaryModel: 'gemini-2.5-flash-lite',
+  });
+  const launcherUpdates = [];
+  h.windowManager.sendLauncherConfig = (cfg) => launcherUpdates.push(cfg);
+
+  const ctrl = new AppStateController({
+    ...h,
+    captureService: { capture: async () => Buffer.from('img') },
+    solver: {
+      solveQuizImage: async () => ({ status: 'ok', answer: 'A' }),
+      testApiKey: async ({ model }) => {
+        if (model === 'gemini-2.5-flash-lite') {
+          return { ok: false, notFoundModel: true, suggestedModel: 'gemini-3.1-flash-lite' };
+        }
+        return { ok: true };
+      },
+    },
+  });
+
+  ctrl.startActive();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(ctrl.getConfig().secondaryModel, 'gemini-3.1-flash-lite');
+  assert.equal(launcherUpdates.at(-1).secondaryModel, 'gemini-3.1-flash-lite');
+});

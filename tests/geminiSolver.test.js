@@ -182,9 +182,11 @@ test('testApiKey checks model endpoint health', async () => {
 });
 
 test('listAvailableModels filters non-quiz models and testApiKey probes generateContent on 404 to skip restricted 2.5 models', async () => {
-  const mockFetch = async (url) => {
+  const mockFetch = async (url, init) => {
     // Both 2.5-flash and 2.5-flash-lite appear in models.list yet reject :generateContent with 404 on new keys
     if (url.includes('/models/gemini-2.5-flash:generateContent') || url.includes('/models/gemini-2.5-flash-lite:generateContent')) {
+      const body = JSON.parse(init.body);
+      assert.ok(body.contents[0].parts.some((p) => p.inlineData?.mimeType === 'image/png'));
       return {
         ok: false,
         status: 404,
@@ -199,6 +201,9 @@ test('listAvailableModels filters non-quiz models and testApiKey probes generate
       json: async () => ({
         models: [
           { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+          { name: 'models/gemini-3.1-flash-image', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3.5-transcribe', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-omni-1.2-flash', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: ['generateContent'] },

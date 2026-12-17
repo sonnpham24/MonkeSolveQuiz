@@ -84,7 +84,7 @@ function formatHttpError(status, detail = '') {
   return cleanDetail ? `Lỗi AI (${status}): ${cleanDetail.slice(0, 80)}` : `Lỗi AI (${status})`;
 }
 
-const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|tts|audio|aqa|robotics|computer-use|customtools|image-generation)/i;
+const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|tts|audio|aqa|robotics|computer-use|customtools|image-generation|-image\b|transcribe|lyria|nano-banana|deep-research|omni)/i;
 
 function isQuizCompatibleModel(modelObj) {
   const rawName = String(modelObj?.name || '').replace(/^models\//, '');
@@ -99,9 +99,13 @@ function isQuizCompatibleModel(modelObj) {
 function modelScore(id, preferLite = false) {
   let score = 0;
   const verMatch = id.match(/gemini-(\d+(?:\.\d+)?)/);
-  if (verMatch) score += Number(verMatch[1]) * 100;
+  if (verMatch) {
+    score += Number(verMatch[1]) * 100;
+  } else if (id.includes('-latest')) {
+    score += 305;
+  }
   if (id.includes('flash')) score += 50;
-  if (preferLite && id.includes('lite')) score += 12;
+  if (preferLite && id.includes('lite')) score += 20;
   if (!preferLite && id.includes('flash') && !id.includes('lite')) score += 8;
   if (id.includes('pro')) score += 10;
   if (/preview|exp/i.test(id)) score -= 15;
@@ -269,34 +273,53 @@ async function solveQuizImage({
   return parseSolverResponse(rawText);
 }
 
-async function probeModelGenerate({ apiKey, model, fetchFn = globalThis.fetch }) {
+const TINY_PROBE_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+async function probeModelGenerate({ apiKey, model, fetchFn = globalThis.fetch, timeoutMs = 4500 }) {
   const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
   const body = {
-    contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+    contents: [{
+      role: 'user',
+      parts: [
+        { text: 'Reply OK' },
+        { inlineData: { mimeType: 'image/png', data: TINY_PROBE_PNG_BASE64 } },
+      ],
+    }],
     generationConfig: { maxOutputTokens: 16 },
   };
   if (model.includes('2.5') && model.includes('flash')) {
     body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
-  const response = await fetchFn(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (response.ok) {
-    return { ok: true, status: response.status, detail: '' };
-  }
-
-  let detail = '';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
   try {
-    const errJson = await response.json();
-    detail = errJson?.error?.message || '';
-  } catch {
-    detail = '';
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - startedAt;
+
+    if (response.ok) {
+      return { ok: true, status: response.status, detail: '', latencyMs };
+    }
+
+    let detail = '';
+    try {
+      const errJson = await response.json();
+      detail = errJson?.error?.message || '';
+    } catch {
+      detail = '';
+    }
+    return { ok: false, status: response.status, detail, latencyMs };
+  } catch (err) {
+    return { ok: false, status: 0, detail: err?.message || 'timeout', latencyMs: Date.now() - startedAt };
+  } finally {
+    clearTimeout(timer);
   }
-  return { ok: false, status: response.status, detail };
 }
 
 async function testApiKey({ apiKey, model = 'gemini-2.5-flash', preferLite = false, fetchFn = globalThis.fetch }) {
@@ -304,7 +327,7 @@ async function testApiKey({ apiKey, model = 'gemini-2.5-flash', preferLite = fal
     return { ok: false, message: 'Vui lòng nhập API key' };
   }
   try {
-    const probe = await probeModelGenerate({ apiKey, model, fetchFn });
+    const probe = await probeModelGenerate({ apiKey, model, fetchFn, timeoutMs: 8000 });
     if (probe.ok) {
       return { ok: true, message: `Kết nối ${model} thành công` };
     }
@@ -315,24 +338,36 @@ async function testApiKey({ apiKey, model = 'gemini-2.5-flash', preferLite = fal
         const candidates = [...listed.models]
           .filter((m) => m.id !== model)
           .sort((a, b) => modelScore(b.id, preferLite) - modelScore(a.id, preferLite))
-          .slice(0, 8);
+          .slice(0, 12);
 
-        for (const candidate of candidates) {
-          const candProbe = await probeModelGenerate({ apiKey, model: candidate.id, fetchFn });
-          if (candProbe.ok) {
-            return {
-              ok: false,
-              notFoundModel: true,
-              verifiedSuggestion: true,
-              availableModels: listed.models,
-              suggestedModel: candidate.id,
-              message: `${model} không khả dụng cho key này (gợi ý: ${candidate.id})`,
-            };
-          }
+        const settled = await Promise.all(
+          candidates.map(async (c) => ({
+            id: c.id,
+            ...(await probeModelGenerate({ apiKey, model: c.id, fetchFn, timeoutMs: 4500 })),
+          }))
+        );
+
+        const winners = settled
+          .filter((r) => r.ok)
+          .sort((a, b) => (modelScore(b.id, preferLite) - b.latencyMs / 80) - (modelScore(a.id, preferLite) - a.latencyMs / 80));
+
+        if (winners.length > 0) {
+          const best = winners[0].id;
+          return {
+            ok: false,
+            notFoundModel: true,
+            verifiedSuggestion: true,
+            availableModels: listed.models,
+            suggestedModel: best,
+            message: `${model} không khả dụng cho key này (gợi ý: ${best})`,
+          };
         }
       }
     }
 
+    if (probe.status === 0) {
+      return { ok: false, message: `Lỗi kết nối: ${probe.detail}` };
+    }
     return { ok: false, message: formatHttpError(probe.status, probe.detail) };
   } catch (err) {
     return { ok: false, message: `Lỗi kết nối: ${err.message}` };

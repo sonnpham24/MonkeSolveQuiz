@@ -72,7 +72,7 @@ if (!gotLock) {
     controller = new AppStateController({
       configStore,
       captureService,
-      solver: { solveQuizImage },
+      solver: { solveQuizImage, testApiKey },
       windowManager,
       hotkeyManager,
       trayManager,

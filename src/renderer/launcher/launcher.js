@@ -230,7 +230,7 @@ function renderConfig(cfg) {
   el.apiKeyInput.value = cfg.apiKey || '';
   el.secondaryApiKeyInput.value = cfg.secondaryApiKey || '';
   const primaryModel = cfg.model || 'gemini-2.5-flash';
-  const secondaryModel = cfg.secondaryModel || 'gemini-3.5-flash-lite';
+  const secondaryModel = cfg.secondaryModel || 'gemini-3.1-flash-lite';
   ensureSelectOption(el.modelSelect, primaryModel);
   ensureSelectOption(el.secondaryModelSelect, secondaryModel);
   el.modelSelect.value = primaryModel;
