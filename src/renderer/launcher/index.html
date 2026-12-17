@@ -40,7 +40,14 @@
         <section class="panel" aria-labelledby="sec-ai">
           <div class="panel-head">
             <h2 id="sec-ai">Bộ giải AI</h2>
-            <button type="button" class="tip-dot" data-tip="Nhập API key miễn phí từ Google AI Studio để đọc câu hỏi trực tiếp từ ảnh chụp." aria-label="Thông tin API key">?</button>
+            <div class="switch-row">
+              <label class="switch" for="searchGroundingToggle">
+                <input id="searchGroundingToggle" type="checkbox">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span class="switch-label">Google Search</span>
+              </label>
+              <button type="button" class="tip-dot" data-tip="Bật tra cứu thời gian thực nếu key hỗ trợ quota Search Grounding; tự chuyển về giải thường nếu gặp 429." aria-label="Giải thích Google Search">?</button>
+            </div>
           </div>
 
           <div class="field">
@@ -63,25 +70,29 @@
             <p id="secondaryKeyStatus" class="status-line" role="status" aria-live="polite"></p>
           </div>
 
-          <div class="ai-row">
+          <div class="model-grid">
             <div class="field">
-              <label for="modelSelect">Model</label>
+              <label for="modelSelect">Model (key chính)</label>
               <div class="select-wrap">
                 <select id="modelSelect">
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh, free tier)</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh, free)</option>
                   <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (siêu nhanh)</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro (suy luận sâu)</option>
+                  <option value="gemini-3-flash">gemini-3-flash</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
                 </select>
               </div>
             </div>
 
-            <div class="switch-row">
-              <label class="switch" for="searchGroundingToggle">
-                <input id="searchGroundingToggle" type="checkbox">
-                <span class="switch-track" aria-hidden="true"></span>
-                <span class="switch-label">Google Search</span>
-              </label>
-              <button type="button" class="tip-dot" data-tip="Bật tra cứu thời gian thực nếu key hỗ trợ quota Search Grounding; tự chuyển về giải thường nếu gặp 429." aria-label="Giải thích Google Search">?</button>
+            <div class="field">
+              <label for="secondaryModelSelect">Model (key phụ)</label>
+              <div class="select-wrap">
+                <select id="secondaryModelSelect">
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (siêu nhanh)</option>
+                  <option value="gemini-3-flash">gemini-3-flash</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                </select>
+              </div>
             </div>
           </div>
         </section>

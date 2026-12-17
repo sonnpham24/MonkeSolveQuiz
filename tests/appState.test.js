@@ -248,8 +248,13 @@ test('AppStateController caches config, prewarms workers on startActive, and tog
 });
 
 test('AppStateController swaps between primary and secondary API key on 503 only for the next solve', async () => {
-  const h = createHarness({ apiKey: 'primary-key', secondaryApiKey: 'backup-key' });
-  const usedKeys = [];
+  const h = createHarness({
+    apiKey: 'primary-key',
+    secondaryApiKey: 'backup-key',
+    model: 'gemini-2.5-flash',
+    secondaryModel: 'gemini-2.5-flash-lite',
+  });
+  const usedCalls = [];
   let nextOutcome = 'ok';
 
   const makeHttpError = (status, message) => {
@@ -262,8 +267,8 @@ test('AppStateController swaps between primary and secondary API key on 503 only
     ...h,
     captureService: { capture: async () => Buffer.from('img') },
     solver: {
-      solveQuizImage: async ({ apiKey }) => {
-        usedKeys.push(apiKey);
+      solveQuizImage: async ({ apiKey, model }) => {
+        usedCalls.push(`${apiKey}:${model}`);
         if (nextOutcome === '503') throw makeHttpError(503, 'Lỗi máy chủ AI (503)');
         if (nextOutcome === '429') throw makeHttpError(429, 'Vượt giới hạn tốc độ (429), thử lại sau');
         return { status: 'ok', answer: `ans-${apiKey}` };
@@ -273,33 +278,42 @@ test('AppStateController swaps between primary and secondary API key on 503 only
 
   ctrl.startActive();
 
-  // 1. Primary hits 503 -> does NOT auto-retry same solve; switches to backup for NEXT solve
+  // 1. Primary hits 503 -> does NOT auto-retry same solve; switches to backup + secondaryModel for NEXT solve
   nextOutcome = '503';
   await ctrl.solveCurrentScreen();
-  assert.deepEqual(usedKeys, ['primary-key']);
+  assert.deepEqual(usedCalls, ['primary-key:gemini-2.5-flash']);
   assert.equal(h.overlayStates.at(-1).text, 'Lỗi máy chủ AI (503)');
 
   // 2. Non-503 error (429) on backup keeps backup active
   nextOutcome = '429';
   await ctrl.solveCurrentScreen();
-  assert.deepEqual(usedKeys, ['primary-key', 'backup-key']);
+  assert.deepEqual(usedCalls, ['primary-key:gemini-2.5-flash', 'backup-key:gemini-2.5-flash-lite']);
 
-  // 3. Next solve still uses backup and succeeds
+  // 3. Next solve still uses backup + secondaryModel and succeeds
   nextOutcome = 'ok';
   await ctrl.solveCurrentScreen();
-  assert.deepEqual(usedKeys, ['primary-key', 'backup-key', 'backup-key']);
+  assert.deepEqual(usedCalls, [
+    'primary-key:gemini-2.5-flash',
+    'backup-key:gemini-2.5-flash-lite',
+    'backup-key:gemini-2.5-flash-lite',
+  ]);
   assert.equal(h.overlayStates.at(-1).text, 'ans-backup-key');
 
-  // 4. Backup hits 503 -> does NOT auto-retry; switches back to primary for NEXT solve
+  // 4. Backup hits 503 -> does NOT auto-retry; switches back to primary + primary model for NEXT solve
   nextOutcome = '503';
   await ctrl.solveCurrentScreen();
-  assert.deepEqual(usedKeys, ['primary-key', 'backup-key', 'backup-key', 'backup-key']);
+  assert.deepEqual(usedCalls, [
+    'primary-key:gemini-2.5-flash',
+    'backup-key:gemini-2.5-flash-lite',
+    'backup-key:gemini-2.5-flash-lite',
+    'backup-key:gemini-2.5-flash-lite',
+  ]);
   assert.equal(h.overlayStates.at(-1).text, 'Lỗi máy chủ AI (503)');
 
   // 5. Next solve uses primary again
   nextOutcome = 'ok';
   await ctrl.solveCurrentScreen();
-  assert.deepEqual(usedKeys, ['primary-key', 'backup-key', 'backup-key', 'backup-key', 'primary-key']);
+  assert.equal(usedCalls.at(-1), 'primary-key:gemini-2.5-flash');
 
   // 6. Entering active mode resets activeKeySlot back to primary
   nextOutcome = '503';
@@ -308,7 +322,7 @@ test('AppStateController swaps between primary and secondary API key on 503 only
   ctrl.startActive();
   nextOutcome = 'ok';
   await ctrl.solveCurrentScreen();
-  assert.equal(usedKeys.at(-1), 'primary-key');
+  assert.equal(usedCalls.at(-1), 'primary-key:gemini-2.5-flash');
 });
 
 test('AppStateController keeps primary key on 503 when secondaryApiKey is absent or identical', async () => {

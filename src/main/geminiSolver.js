@@ -70,7 +70,11 @@ function formatHttpError(status, detail = '') {
   const cleanDetail = String(detail).replace(/\s+/g, ' ').trim();
   if (status === 400 && /API key/i.test(cleanDetail)) return 'API key không hợp lệ';
   if (status === 401 || status === 403) return 'API key sai hoặc chưa có quyền';
-  if (status === 404) return 'Model không tồn tại hoặc không hỗ trợ';
+  if (status === 404) {
+    return /no longer available/i.test(cleanDetail)
+      ? 'Model không hỗ trợ tài khoản mới (404)'
+      : 'Model không tồn tại hoặc không hỗ trợ';
+  }
   if (status === 429) {
     return cleanDetail
       ? `Vượt giới hạn (429): ${cleanDetail.slice(0, 90)}`
@@ -80,13 +84,78 @@ function formatHttpError(status, detail = '') {
   return cleanDetail ? `Lỗi AI (${status}): ${cleanDetail.slice(0, 80)}` : `Lỗi AI (${status})`;
 }
 
+const EXCLUDED_MODEL_RE = /(embedding|imagen|veo|tts|audio|aqa|robotics|computer-use|customtools|image-generation)/i;
+
+function isQuizCompatibleModel(modelObj) {
+  const rawName = String(modelObj?.name || '').replace(/^models\//, '');
+  if (!rawName.startsWith('gemini-')) return false;
+  if (EXCLUDED_MODEL_RE.test(rawName)) return false;
+  const methods = Array.isArray(modelObj?.supportedGenerationMethods)
+    ? modelObj.supportedGenerationMethods
+    : [];
+  return methods.includes('generateContent');
+}
+
+function modelScore(id, preferLite = false) {
+  let score = 0;
+  if (id.includes('flash')) score += 100;
+  if (preferLite && id.includes('lite')) score += 40;
+  if (!preferLite && id.includes('flash') && !id.includes('lite')) score += 20;
+  if (id.includes('pro')) score += 10;
+  const verMatch = id.match(/gemini-(\d+(?:\.\d+)?)/);
+  if (verMatch) score += Number(verMatch[1]) * 5;
+  if (/preview|exp/i.test(id)) score -= 4;
+  return score;
+}
+
+function pickRecommendedFlashModel(models, { preferLite = false } = {}) {
+  if (!Array.isArray(models) || models.length === 0) return null;
+  const sorted = [...models].sort((a, b) => modelScore(b.id, preferLite) - modelScore(a.id, preferLite));
+  return sorted[0]?.id || null;
+}
+
+async function listAvailableModels({ apiKey, fetchFn = globalThis.fetch }) {
+  if (!apiKey || !apiKey.trim()) {
+    return { ok: false, models: [], message: 'Vui lòng nhập API key' };
+  }
+  const url = `${GEMINI_BASE_URL}?pageSize=100&key=${encodeURIComponent(apiKey.trim())}`;
+  try {
+    const response = await fetchFn(url, { method: 'GET' });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const errJson = await response.json();
+        detail = errJson?.error?.message || '';
+      } catch {
+        detail = '';
+      }
+      return { ok: false, models: [], message: formatHttpError(response.status, detail) };
+    }
+    const data = await response.json();
+    const rawList = Array.isArray(data?.models) ? data.models : [];
+    const models = rawList
+      .filter(isQuizCompatibleModel)
+      .map((m) => {
+        const id = String(m.name).replace(/^models\//, '');
+        return {
+          id,
+          displayName: typeof m.displayName === 'string' && m.displayName.trim() ? m.displayName.trim() : id,
+        };
+      })
+      .sort((a, b) => modelScore(b.id, false) - modelScore(a.id, false));
+    return { ok: true, models };
+  } catch (err) {
+    return { ok: false, models: [], message: `Lỗi kết nối: ${err.message}` };
+  }
+}
+
 function buildGeminiPayload({ imageBase64, mimeType = 'image/jpeg', model = 'gemini-2.5-flash', useSearchGrounding = false }) {
   const generationConfig = {
     temperature: 0.1,
     maxOutputTokens: 256,
   };
 
-  if (model.includes('flash')) {
+  if (model.includes('2.5') && model.includes('flash')) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
   if (!useSearchGrounding) {
@@ -200,7 +269,7 @@ async function solveQuizImage({
   return parseSolverResponse(rawText);
 }
 
-async function testApiKey({ apiKey, model = 'gemini-2.5-flash', fetchFn = globalThis.fetch }) {
+async function testApiKey({ apiKey, model = 'gemini-2.5-flash', preferLite = false, fetchFn = globalThis.fetch }) {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, message: 'Vui lòng nhập API key' };
   }
@@ -215,6 +284,19 @@ async function testApiKey({ apiKey, model = 'gemini-2.5-flash', fetchFn = global
       } catch {
         detail = '';
       }
+      if (response.status === 404) {
+        const listed = await listAvailableModels({ apiKey, fetchFn });
+        if (listed.ok && listed.models.length > 0) {
+          const suggestedModel = pickRecommendedFlashModel(listed.models, { preferLite });
+          return {
+            ok: false,
+            notFoundModel: true,
+            availableModels: listed.models,
+            suggestedModel,
+            message: `${model} không khả dụng cho key này (gợi ý: ${suggestedModel})`,
+          };
+        }
+      }
       return { ok: false, message: formatHttpError(response.status, detail) };
     }
     return { ok: true, message: `Kết nối ${model} thành công` };
@@ -228,6 +310,9 @@ module.exports = {
   stripCodeFences,
   parseSolverResponse,
   formatHttpError,
+  isQuizCompatibleModel,
+  pickRecommendedFlashModel,
+  listAvailableModels,
   buildGeminiPayload,
   solveQuizImage,
   testApiKey,

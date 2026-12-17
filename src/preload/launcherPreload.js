@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('monkeLauncher', {
   saveConfig: (patch) => ipcRenderer.invoke('config:save', patch),
   onConfigUpdated: (cb) => ipcRenderer.on('config:updated', (_e, cfg) => cb(cfg)),
   testKey: (payload) => ipcRenderer.invoke('solver:test-key', payload),
+  listModels: (payload) => ipcRenderer.invoke('solver:list-models', payload),
   selectRegion: () => ipcRenderer.invoke('region:select'),
   getDisplays: () => ipcRenderer.invoke('app:get-displays'),
   startActive: () => ipcRenderer.invoke('app:start-active'),

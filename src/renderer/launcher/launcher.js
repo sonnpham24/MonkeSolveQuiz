@@ -13,6 +13,7 @@ const el = {
   testSecondaryKeyBtn: document.getElementById('testSecondaryKeyBtn'),
   secondaryKeyStatus: document.getElementById('secondaryKeyStatus'),
   modelSelect: document.getElementById('modelSelect'),
+  secondaryModelSelect: document.getElementById('secondaryModelSelect'),
   searchGroundingToggle: document.getElementById('searchGroundingToggle'),
   modeFullscreen: document.getElementById('modeFullscreen'),
   modeRegion: document.getElementById('modeRegion'),
@@ -179,11 +180,61 @@ function inferCornerFromCoords(x, y, workArea) {
   return `${v}${h}`;
 }
 
+function ensureSelectOption(selectEl, value, label = value) {
+  if (!value) return;
+  const exists = Array.from(selectEl.options).some((opt) => opt.value === value);
+  if (!exists) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = label;
+    selectEl.appendChild(opt);
+  }
+}
+
+function populateModelSelect(selectEl, models, preferredValue, preferLite = false) {
+  if (!Array.isArray(models) || models.length === 0) {
+    return { changed: false, value: selectEl.value };
+  }
+  const prev = preferredValue || selectEl.value;
+  selectEl.innerHTML = '';
+  for (const m of models) {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.id;
+    selectEl.appendChild(opt);
+  }
+  const hasPrev = models.some((m) => m.id === prev);
+  if (hasPrev) {
+    selectEl.value = prev;
+    return { changed: false, value: prev };
+  }
+  const fallback = (preferLite && models.find((m) => m.id.includes('flash') && m.id.includes('lite')))
+    || models.find((m) => m.id.includes('flash'))
+    || models[0];
+  selectEl.value = fallback.id;
+  return { changed: fallback.id !== prev, value: fallback.id };
+}
+
+async function syncModelsForKey({ keyVal, selectEl, modelField, preferLite = false }) {
+  if (!window.monkeLauncher?.listModels || !keyVal) return;
+  const listed = await window.monkeLauncher.listModels({ apiKey: keyVal });
+  if (!listed?.ok || !Array.isArray(listed.models) || listed.models.length === 0) return;
+  const res = populateModelSelect(selectEl, listed.models, selectEl.value, preferLite);
+  if (res.changed) {
+    await patchConfig({ [modelField]: res.value });
+  }
+}
+
 function renderConfig(cfg) {
   currentConfig = cfg;
   el.apiKeyInput.value = cfg.apiKey || '';
   el.secondaryApiKeyInput.value = cfg.secondaryApiKey || '';
-  el.modelSelect.value = cfg.model || 'gemini-2.5-flash';
+  const primaryModel = cfg.model || 'gemini-2.5-flash';
+  const secondaryModel = cfg.secondaryModel || 'gemini-2.5-flash-lite';
+  ensureSelectOption(el.modelSelect, primaryModel);
+  ensureSelectOption(el.secondaryModelSelect, secondaryModel);
+  el.modelSelect.value = primaryModel;
+  el.secondaryModelSelect.value = secondaryModel;
   el.searchGroundingToggle.checked = Boolean(cfg.useSearchGrounding);
 
   el.modeFullscreen.checked = cfg.captureMode !== 'region';
@@ -305,25 +356,41 @@ function bindHotkeyField(inputEl, onSelect, { allowMouse = false } = {}) {
   }
 }
 
-function bindApiKeyControls({ inputEl, toggleBtn, testBtn, statusEl, fieldName }) {
+function bindApiKeyControls({ inputEl, toggleBtn, testBtn, statusEl, fieldName, modelSelectEl, modelField, preferLite = false }) {
   toggleBtn.addEventListener('click', () => {
     const isHidden = inputEl.type === 'password';
     inputEl.type = isHidden ? 'text' : 'password';
     toggleBtn.textContent = isHidden ? 'Ẩn' : 'Hiện';
   });
 
-  inputEl.addEventListener('change', () => {
-    patchConfig({ [fieldName]: inputEl.value.trim() });
+  inputEl.addEventListener('change', async () => {
+    const keyVal = inputEl.value.trim();
+    await patchConfig({ [fieldName]: keyVal });
+    if (keyVal) {
+      await syncModelsForKey({ keyVal, selectEl: modelSelectEl, modelField, preferLite });
+    }
   });
 
   testBtn.addEventListener('click', async () => {
     if (!window.monkeLauncher) return;
     const keyVal = inputEl.value.trim();
-    const model = el.modelSelect.value;
-    await patchConfig({ [fieldName]: keyVal, model });
+    const model = modelSelectEl.value;
+    await patchConfig({ [fieldName]: keyVal, [modelField]: model });
     statusEl.className = 'status-line';
     statusEl.textContent = 'Đang kiểm tra...';
-    const result = await window.monkeLauncher.testKey({ apiKey: keyVal, model });
+    let result = await window.monkeLauncher.testKey({ apiKey: keyVal, model, preferLite });
+
+    if (!result.ok && result.notFoundModel && Array.isArray(result.availableModels) && result.suggestedModel) {
+      populateModelSelect(modelSelectEl, result.availableModels, result.suggestedModel, preferLite);
+      await patchConfig({ [fieldName]: keyVal, [modelField]: result.suggestedModel });
+      const retry = await window.monkeLauncher.testKey({ apiKey: keyVal, model: result.suggestedModel, preferLite });
+      result = retry.ok
+        ? { ok: true, message: `Tự chọn ${result.suggestedModel} · ${retry.message}` }
+        : retry;
+    } else if (result.ok) {
+      syncModelsForKey({ keyVal, selectEl: modelSelectEl, modelField, preferLite });
+    }
+
     statusEl.className = `status-line ${result.ok ? 'status-line--ok' : 'status-line--err'}`;
     statusEl.textContent = result.message;
   });
@@ -335,6 +402,9 @@ bindApiKeyControls({
   testBtn: el.testKeyBtn,
   statusEl: el.keyStatus,
   fieldName: 'apiKey',
+  modelSelectEl: el.modelSelect,
+  modelField: 'model',
+  preferLite: false,
 });
 
 bindApiKeyControls({
@@ -343,10 +413,17 @@ bindApiKeyControls({
   testBtn: el.testSecondaryKeyBtn,
   statusEl: el.secondaryKeyStatus,
   fieldName: 'secondaryApiKey',
+  modelSelectEl: el.secondaryModelSelect,
+  modelField: 'secondaryModel',
+  preferLite: true,
 });
 
 el.modelSelect.addEventListener('change', () => {
   patchConfig({ model: el.modelSelect.value });
+});
+
+el.secondaryModelSelect.addEventListener('change', () => {
+  patchConfig({ secondaryModel: el.secondaryModelSelect.value });
 });
 
 el.searchGroundingToggle.addEventListener('change', () => {
@@ -539,6 +616,7 @@ el.startBtn.addEventListener('click', async () => {
     apiKey: el.apiKeyInput.value.trim(),
     secondaryApiKey: el.secondaryApiKeyInput.value.trim(),
     model: el.modelSelect.value,
+    secondaryModel: el.secondaryModelSelect.value,
     useSearchGrounding: el.searchGroundingToggle.checked,
     overlay: {
       opacity: Number(el.opacityRange.value) / 100,
@@ -563,6 +641,12 @@ if (window.monkeLauncher) {
   ]).then(([{ primaryWorkArea }, cfg]) => {
     cachedPrimaryWorkArea = primaryWorkArea;
     renderConfig(cfg);
+    if (cfg.apiKey) {
+      syncModelsForKey({ keyVal: cfg.apiKey, selectEl: el.modelSelect, modelField: 'model', preferLite: false });
+    }
+    if (cfg.secondaryApiKey) {
+      syncModelsForKey({ keyVal: cfg.secondaryApiKey, selectEl: el.secondaryModelSelect, modelField: 'secondaryModel', preferLite: true });
+    }
   });
   window.monkeLauncher.onConfigUpdated(renderConfig);
   window.monkeLauncher.getVersion().then((ver) => {

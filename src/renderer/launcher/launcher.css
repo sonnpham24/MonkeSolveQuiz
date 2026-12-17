@@ -332,6 +332,12 @@ select:focus {
   pointer-events: none;
 }
 
+.model-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .ai-row {
   display: grid;
   grid-template-columns: 1fr auto;

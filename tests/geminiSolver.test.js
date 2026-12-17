@@ -6,6 +6,7 @@ const {
   buildGeminiPayload,
   solveQuizImage,
   testApiKey,
+  listAvailableModels,
   formatHttpError,
 } = require('../src/main/geminiSolver');
 
@@ -65,6 +66,13 @@ test('buildGeminiPayload configures search grounding and flash thinking budget c
   assert.equal(withoutSearchPro.tools, undefined);
   assert.equal(withoutSearchPro.generationConfig.responseMimeType, 'application/json');
   assert.equal(withoutSearchPro.generationConfig.thinkingConfig, undefined);
+
+  const gemini3Flash = buildGeminiPayload({
+    imageBase64: 'abc',
+    model: 'gemini-3-flash',
+    useSearchGrounding: false,
+  });
+  assert.equal(gemini3Flash.generationConfig.thinkingConfig, undefined);
 });
 
 test('solveQuizImage sends request and parses mocked Gemini response', async () => {
@@ -171,5 +179,47 @@ test('testApiKey checks model endpoint health', async () => {
   });
   assert.equal(badRes.ok, false);
   assert.match(badRes.message, /không hợp lệ/);
+});
+
+test('listAvailableModels filters non-quiz models and testApiKey suggests working model on 404', async () => {
+  const mockFetch = async (url) => {
+    if (url.includes('/models/gemini-2.5-flash?')) {
+      return {
+        ok: false,
+        status: 404,
+        json: async () => ({ error: { message: 'This model models/gemini-2.5-flash is no longer available to new users' } }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        models: [
+          { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+          { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3-flash', supportedGenerationMethods: ['generateContent'] },
+        ],
+      }),
+    };
+  };
+
+  const listed = await listAvailableModels({ apiKey: 'new-key', fetchFn: mockFetch });
+  assert.equal(listed.ok, true);
+  assert.deepEqual(listed.models.map((m) => m.id), [
+    'gemini-3-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-pro',
+  ]);
+
+  const probe = await testApiKey({
+    apiKey: 'new-key',
+    model: 'gemini-2.5-flash',
+    preferLite: true,
+    fetchFn: mockFetch,
+  });
+  assert.equal(probe.ok, false);
+  assert.equal(probe.notFoundModel, true);
+  assert.equal(probe.suggestedModel, 'gemini-2.5-flash-lite');
 });
 

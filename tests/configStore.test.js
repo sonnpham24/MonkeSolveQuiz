@@ -155,11 +155,12 @@ test('ConfigStore encrypts secondaryApiKey cleanly and clears stale ciphertext w
   };
   try {
     const store = new ConfigStore({ filePath, safeStorage: mockSafeStorage });
-    store.save({ apiKey: 'primary-secret', secondaryApiKey: 'backup-secret' });
+    store.save({ apiKey: 'primary-secret', secondaryApiKey: 'backup-secret', secondaryModel: 'gemini-3-flash' });
 
     const raw = fs.readFileSync(filePath, 'utf8');
     assert.equal(raw.includes('backup-secret'), false);
     assert.equal(store.load().secondaryApiKey, 'backup-secret');
+    assert.equal(store.load().secondaryModel, 'gemini-3-flash');
 
     store.save({ secondaryApiKey: '' });
     const parsedAfterClear = JSON.parse(fs.readFileSync(filePath, 'utf8'));

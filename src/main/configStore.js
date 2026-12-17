@@ -6,6 +6,7 @@ const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
   secondaryApiKey: '',
   model: 'gemini-2.5-flash',
+  secondaryModel: 'gemini-2.5-flash-lite',
   useSearchGrounding: false,
   captureMode: 'fullscreen',
   captureRegion: null,
@@ -81,6 +82,9 @@ function sanitizeConfig(raw = {}) {
       ? raw.secondaryApiKey.trim()
       : DEFAULT_CONFIG.secondaryApiKey,
     model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : DEFAULT_CONFIG.model,
+    secondaryModel: typeof raw.secondaryModel === 'string' && raw.secondaryModel.trim()
+      ? raw.secondaryModel.trim()
+      : DEFAULT_CONFIG.secondaryModel,
     useSearchGrounding: typeof raw.useSearchGrounding === 'boolean'
       ? raw.useSearchGrounding
       : DEFAULT_CONFIG.useSearchGrounding,

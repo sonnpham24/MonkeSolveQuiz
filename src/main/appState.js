@@ -275,6 +275,7 @@ class AppStateController {
     const hasBackup = Boolean(config.secondaryApiKey && config.secondaryApiKey !== config.apiKey);
     const usedSlot = this.activeKeySlot === 'secondary' && hasBackup ? 'secondary' : 'primary';
     const activeApiKey = usedSlot === 'secondary' ? config.secondaryApiKey : config.apiKey;
+    const activeModel = usedSlot === 'secondary' ? (config.secondaryModel || config.model) : config.model;
 
     try {
       const imageBuffer = await this.captureService.capture(config);
@@ -282,7 +283,7 @@ class AppStateController {
 
       const result = await this.solver.solveQuizImage({
         apiKey: activeApiKey,
-        model: config.model,
+        model: activeModel,
         useSearchGrounding: config.useSearchGrounding,
         imageBuffer,
         mimeType: 'image/jpeg',

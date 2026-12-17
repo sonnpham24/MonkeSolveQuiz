@@ -15,7 +15,7 @@ const {
 
 const { ConfigStore } = require('./configStore');
 const { CaptureService } = require('./captureService');
-const { solveQuizImage, testApiKey } = require('./geminiSolver');
+const { solveQuizImage, testApiKey, listAvailableModels } = require('./geminiSolver');
 const { HotkeyManager } = require('./hotkeyManager');
 const { TrayManager, createMonkeyPngBuffer } = require('./trayManager');
 const { WindowManager } = require('./windowManager');
@@ -91,7 +91,8 @@ if (!gotLock) {
 
     ipcMain.handle('config:get', () => controller.getConfig());
     ipcMain.handle('config:save', (_e, patch) => controller.updateConfig(patch));
-    ipcMain.handle('solver:test-key', (_e, { apiKey, model }) => testApiKey({ apiKey, model }));
+    ipcMain.handle('solver:test-key', (_e, { apiKey, model, preferLite }) => testApiKey({ apiKey, model, preferLite }));
+    ipcMain.handle('solver:list-models', (_e, { apiKey }) => listAvailableModels({ apiKey }));
     ipcMain.handle('app:start-active', () => controller.startActive());
     ipcMain.handle('app:get-version', () => app.getVersion());
     ipcMain.handle('updater:get-state', () => updaterManager.getState());
