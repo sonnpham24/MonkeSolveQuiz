@@ -23,10 +23,6 @@
           <circle cx="12" cy="13.5" r="1.1" fill="#161412"/>
         </svg>
         <h1>MonkeSolveQuiz</h1>
-        <nav class="nav-tabs" aria-label="Chức năng chính">
-          <button id="tabQuizBtn" type="button" class="nav-tab is-active" data-tab="quiz">Giải Quiz</button>
-          <button id="tabClickerBtn" type="button" class="nav-tab" data-tab="clicker">AutoClicker</button>
-        </nav>
       </div>
       <div class="topbar-right">
         <button id="updateBtn" type="button" class="update-pill" data-state="idle">Kiểm tra cập nhật</button>
@@ -217,124 +213,17 @@
       </section>
     </main>
 
-    <main id="panelClicker" class="studio" hidden>
-      <div class="col-main">
-        <section class="panel" aria-labelledby="sec-ac-rate">
-          <div class="panel-head">
-            <h2 id="sec-ac-rate">Tốc độ &amp; Kiểu click</h2>
-            <button type="button" class="tip-dot" data-tip="CPS từ 0.01 đến 100 (mặc định 100 CPS = 10 ms giữa mỗi lần click)." aria-label="Thông tin tốc độ AutoClicker">?</button>
-          </div>
-
-          <div class="capture-bar">
-            <div class="segmented" role="radiogroup" aria-label="Chế độ tốc độ">
-              <label class="seg-item">
-                <input id="acModeCps" type="radio" name="acRateMode" value="cps" checked>
-                <span>CPS (lần/giây)</span>
-              </label>
-              <label class="seg-item">
-                <input id="acModeInterval" type="radio" name="acRateMode" value="interval">
-                <span>Khoảng (ms)</span>
-              </label>
-            </div>
-            <div class="rate-box">
-              <input id="acRateInput" type="number" step="any" min="0.01" max="3600000" value="100" aria-label="Giá trị tốc độ click">
-              <span id="acRateSummary" class="hint-pill">10 ms</span>
-            </div>
-          </div>
-
-          <div class="grid-two">
-            <div class="field">
-              <label for="acClickSingle">Kiểu click trái</label>
-              <div class="segmented" role="radiogroup" aria-label="Kiểu click">
-                <label class="seg-item">
-                  <input id="acClickSingle" type="radio" name="acClickType" value="single" checked>
-                  <span>Đơn</span>
-                </label>
-                <label class="seg-item">
-                  <input id="acClickDouble" type="radio" name="acClickType" value="double">
-                  <span>Đúp</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="acRepeatInfinite">Chế độ lặp</label>
-              <div class="repeat-row">
-                <div class="segmented" role="radiogroup" aria-label="Chế độ lặp">
-                  <label class="seg-item">
-                    <input id="acRepeatInfinite" type="radio" name="acRepeatMode" value="infinite" checked>
-                    <span>Vô hạn</span>
-                  </label>
-                  <label class="seg-item">
-                    <input id="acRepeatCount" type="radio" name="acRepeatMode" value="count">
-                    <span>Số lần</span>
-                  </label>
-                </div>
-                <input id="acRepeatInput" type="number" min="1" step="1" value="100" aria-label="Số lần click" disabled>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="sec-ac-pos">
-          <div class="panel-head">
-            <h2 id="sec-ac-pos">Vị trí &amp; Phím tắt</h2>
-            <button type="button" class="tip-dot" data-tip="Chọn vị trí cố định trên màn hình hoặc click ngay tại vị trí con trỏ chuột." aria-label="Hướng dẫn vị trí AutoClicker">?</button>
-          </div>
-
-          <div class="capture-bar">
-            <div class="segmented" role="radiogroup" aria-label="Chế độ vị trí click">
-              <label class="seg-item">
-                <input id="acPosCursor" type="radio" name="acPositionMode" value="cursor" checked>
-                <span>Theo con trỏ</span>
-              </label>
-              <label class="seg-item">
-                <input id="acPosFixed" type="radio" name="acPositionMode" value="fixed">
-                <span>Tọa độ cố định</span>
-              </label>
-            </div>
-            <button id="acPickPointBtn" type="button" class="btn btn--secondary">Chọn điểm</button>
-          </div>
-
-          <div class="grid-three">
-            <div class="field">
-              <label for="acFixedX">Tọa độ X</label>
-              <input id="acFixedX" type="number" step="1" value="0">
-            </div>
-            <div class="field">
-              <label for="acFixedY">Tọa độ Y</label>
-              <input id="acFixedY" type="number" step="1" value="0">
-            </div>
-            <div class="field">
-              <label for="acHotkeyInput">Bật / tắt</label>
-              <input id="acHotkeyInput" class="hotkey-input" type="text" value="F6" readonly>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel col-overlay" aria-labelledby="sec-ac-run">
-        <div class="panel-head">
-          <h2 id="sec-ac-run">Điều khiển AutoClicker</h2>
-          <span id="acStatusBadge" class="hint-pill">Đang dừng</span>
-        </div>
-
-        <div class="ac-counter-card">
-          <span class="sub-label">Số lần click đã chạy</span>
-          <div id="acClickCount" class="ac-count-value">0</div>
-          <span id="acProfileSummary" class="hint-pill">100 CPS · Đơn · Theo con trỏ</span>
-        </div>
-
-        <div class="ac-controls">
-          <p id="acError" class="status-line status-line--err" role="status" aria-live="polite"></p>
-          <button id="acToggleBtn" type="button" class="btn btn--secondary btn--block">Bắt đầu AutoClick (F6)</button>
-        </div>
-      </section>
-    </main>
-
     <footer class="action-bar">
       <div class="footer-left">
-        <span id="hotkeyHint" class="footer-hint">Phím giải: F5 · AutoClick: F6</span>
+        <span id="hotkeyHint" class="footer-hint">Phím giải: F5</span>
+        <div class="switch-row">
+          <label class="switch" for="acEnabledToggle">
+            <input id="acEnabledToggle" type="checkbox" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-label">Giữ chuột AutoClick (0.5s)</span>
+          </label>
+          <button type="button" class="tip-dot" data-tip="Trong chế độ ẩn danh, giữ chuột trái 0.5 giây để AutoClick 100 CPS tại con trỏ và thả ra để dừng." aria-label="Hướng dẫn giữ chuột AutoClick">?</button>
+        </div>
         <p id="startError" class="status-line status-line--err" role="status" aria-live="polite"></p>
       </div>
       <button id="startBtn" type="button" class="btn btn--primary">Bắt đầu chế độ ẩn danh</button>

@@ -25,7 +25,7 @@ function createMockTransport() {
   };
 }
 
-test('AutoClickEngine starts, updates click count, and stops cleanly', async () => {
+test('AutoClickEngine arms 500ms hold at 100 CPS, tracks active clicks, and disarms cleanly', async () => {
   const mock = createMockTransport();
   const states = [];
   const engine = new AutoClickEngine({
@@ -33,63 +33,39 @@ test('AutoClickEngine starts, updates click count, and stops cleanly', async () 
     onState: (s) => states.push(s),
   });
 
-  const startPromise = engine.start({
-    ...DEFAULT_AUTO_CLICK_CONFIG,
-    clickType: 'double',
-    repeatMode: 'count',
-    repeatCount: 50,
-    positionMode: 'fixed',
-    fixedX: 400,
-    fixedY: 300,
-  });
-
+  const armPromise = engine.arm(DEFAULT_AUTO_CLICK_CONFIG);
   mock.emitLine('READY');
-  const started = await startPromise;
+  assert.equal(await armPromise, true);
+  assert.deepEqual(mock.sent, ['ARM 500 10']);
+  assert.equal(engine.getState().armed, true);
 
-  assert.equal(started, true);
-  assert.deepEqual(mock.sent, ['START 10 1 50 1 400 300']);
+  mock.emitLine('ACTIVE 1');
+  assert.equal(engine.getState().running, true);
 
-  mock.emitLine('COUNT 25');
-  assert.equal(engine.getState().clicks, 25);
-
-  mock.emitLine('DONE 50');
+  mock.emitLine('ACTIVE 0');
   assert.equal(engine.getState().running, false);
-  assert.equal(engine.getState().clicks, 50);
+
+  assert.equal(engine.disarm(), true);
+  assert.equal(engine.getState().armed, false);
+  assert.equal(mock.sent.at(-1), 'DISARM');
 
   engine.dispose();
   assert.equal(mock.disposed, true);
 });
 
-test('AutoClickEngine toggle stops loop if cancelled before worker READY', async () => {
+test('AutoClickEngine disarm cancels pending arm before worker READY', async () => {
   const mock = createMockTransport();
   const engine = new AutoClickEngine({ createTransport: () => mock.transport });
 
-  const pendingStart = engine.toggle(DEFAULT_AUTO_CLICK_CONFIG);
-  assert.equal(engine.getState().running, true);
+  const pendingArm = engine.arm(DEFAULT_AUTO_CLICK_CONFIG);
+  assert.equal(engine.getState().armed, true);
 
-  // User presses F6 again before worker finishes compiling.
-  await engine.toggle(DEFAULT_AUTO_CLICK_CONFIG);
-  assert.equal(engine.getState().running, false);
+  assert.equal(engine.disarm(), true);
+  assert.equal(engine.getState().armed, false);
 
   mock.emitLine('READY');
-  const started = await pendingStart;
-  assert.equal(started, false);
-  assert.deepEqual(mock.sent, ['STOP']);
-});
-
-test('AutoClickEngine rejects invalid config without spawning worker', async () => {
-  let spawnCount = 0;
-  const engine = new AutoClickEngine({
-    createTransport: () => {
-      spawnCount += 1;
-      return createMockTransport().transport;
-    },
-  });
-
-  const ok = await engine.start({ ...DEFAULT_AUTO_CLICK_CONFIG, cps: 999 });
-  assert.equal(ok, false);
-  assert.equal(spawnCount, 0);
-  assert.match(engine.getState().error, /CPS/);
+  assert.equal(await pendingArm, false);
+  assert.deepEqual(mock.sent, ['DISARM']);
 });
 
 test('AutoClickEngine prewarm compiles early and recovers if first boot errors', async () => {
@@ -110,9 +86,8 @@ test('AutoClickEngine prewarm compiles early and recovers if first boot errors',
 
   assert.equal(await engine.prewarm(), false);
 
-  const startPromise = engine.start(DEFAULT_AUTO_CLICK_CONFIG);
+  const armPromise = engine.arm(DEFAULT_AUTO_CLICK_CONFIG);
   secondMock.emitLine('READY');
-  assert.equal(await startPromise, true);
-  assert.deepEqual(secondMock.sent, ['START 10 0 0 0 0 0']);
+  assert.equal(await armPromise, true);
+  assert.deepEqual(secondMock.sent, ['ARM 500 10']);
 });
-

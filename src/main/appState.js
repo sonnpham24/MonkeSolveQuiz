@@ -36,6 +36,8 @@ class AppStateController {
     const next = this.configStore.save(patch);
     this.cachedConfig = next;
     this.windowManager.applyOverlayConfig(next.overlay);
+    this.syncAutoClickArm(next);
+    this.refreshTray();
     if (!this.hotkeysPaused) {
       if (this.mode === 'active') {
         const hotkeyResult = this.registerActiveHotkeys(next);
@@ -47,18 +49,9 @@ class AppStateController {
     return { config: next, hotkeyResult: { ok: true, failures: [] } };
   }
 
-  syncSetupHotkeys(config = this.getConfig()) {
-    if (this.hotkeysPaused) {
-      return { ok: true, failures: [] };
-    }
-    if (!this.autoClickEngine) {
-      this.hotkeyManager.unregisterAll();
-      return { ok: true, failures: [] };
-    }
-    return this.hotkeyManager.registerAll(
-      { autoClick: config.autoClick?.hotkey },
-      { autoClick: () => this.toggleAutoClick() }
-    );
+  syncSetupHotkeys() {
+    this.hotkeyManager.unregisterAll();
+    return { ok: true, failures: [] };
   }
 
   pauseHotkeys() {
@@ -74,17 +67,12 @@ class AppStateController {
 
   registerActiveHotkeys(config) {
     const hotkeys = config.hotkeys || config;
-    const autoClickHotkey = config.autoClick?.hotkey;
     return this.hotkeyManager.registerAll(
-      {
-        ...hotkeys,
-        autoClick: autoClickHotkey,
-      },
+      hotkeys,
       {
         solve: () => this.solveCurrentScreen(),
         toggleVisibility: () => this.toggleOverlayVisibility(),
         toggleMove: () => this.toggleOverlayUnlock(),
-        autoClick: this.autoClickEngine ? () => this.toggleAutoClick() : undefined,
       }
     );
   }
@@ -112,9 +100,9 @@ class AppStateController {
 
     const hotkeyResult = this.registerActiveHotkeys(config);
     this.trayManager.ensureCreated(this.getTrayHandlers());
+    this.syncAutoClickArm(config);
     this.refreshTray();
     this.captureService?.prewarm?.().catch?.(() => {});
-    this.autoClickEngine?.prewarm?.().catch?.(() => {});
     this.verifySecondaryModelInBackground(config);
 
     if (!hotkeyResult.ok) {
@@ -132,7 +120,6 @@ class AppStateController {
 
   openSetup() {
     this.abortInFlight();
-    this.stopAutoClick();
     if (this.overlayUnlocked) {
       const bounds = this.windowManager.getOverlayBounds?.();
       if (bounds) {
@@ -143,6 +130,7 @@ class AppStateController {
     this.overlayVisible = false;
     this.overlayUnlocked = false;
     this.activeKeySlot = 'primary';
+    this.syncAutoClickArm();
     this.syncSetupHotkeys();
     this.windowManager.hideOverlay();
     this.windowManager.showLauncher();
@@ -151,39 +139,32 @@ class AppStateController {
   }
 
   refreshTray() {
+    const cfg = this.getConfig();
     this.trayManager.refresh({
       mode: this.mode,
       overlayVisible: this.overlayVisible,
       overlayUnlocked: this.overlayUnlocked,
-      autoClickRunning: this.getAutoClickState().running,
+      autoClickEnabled: cfg.autoClick?.enabled !== false,
     });
   }
 
-  getAutoClickState() {
-    return this.autoClickEngine
-      ? this.autoClickEngine.getState()
-      : { running: false, clicks: 0, error: null };
+  syncAutoClickArm(config = this.getConfig()) {
+    if (!this.autoClickEngine) return false;
+    const shouldArm = this.mode === 'active' && !this.overlayUnlocked && config.autoClick?.enabled !== false;
+    if (shouldArm) {
+      this.autoClickEngine.arm?.(config.autoClick)?.catch?.(() => {});
+      return true;
+    }
+    this.autoClickEngine.disarm?.();
+    return false;
   }
 
-  async toggleAutoClick() {
-    if (!this.autoClickEngine) return false;
-    const res = await this.autoClickEngine.toggle(this.getConfig().autoClick);
-    this.refreshTray();
-    return res;
-  }
-
-  async startAutoClick() {
-    if (!this.autoClickEngine) return false;
-    const res = await this.autoClickEngine.start(this.getConfig().autoClick);
-    this.refreshTray();
-    return res;
-  }
-
-  stopAutoClick() {
-    if (!this.autoClickEngine) return false;
-    const res = this.autoClickEngine.stop();
-    this.refreshTray();
-    return res;
+  toggleAutoClickEnabled() {
+    const cfg = this.getConfig();
+    const nextEnabled = !(cfg.autoClick?.enabled !== false);
+    const { config } = this.updateConfig({ autoClick: { enabled: nextEnabled } });
+    this.windowManager.sendLauncherConfig?.(config);
+    return nextEnabled;
   }
 
   toggleOverlayVisibility() {
@@ -208,6 +189,7 @@ class AppStateController {
     }
     this.overlayUnlocked = !this.overlayUnlocked;
     this.windowManager.setOverlayLocked(!this.overlayUnlocked);
+    this.syncAutoClickArm();
     if (!this.overlayUnlocked) {
       const bounds = this.windowManager.getOverlayBounds?.();
       if (bounds) {
@@ -350,7 +332,7 @@ class AppStateController {
       onToggleVisibility: () => this.toggleOverlayVisibility(),
       onToggleUnlock: () => this.toggleOverlayUnlock(),
       onSolve: () => this.solveCurrentScreen(),
-      onToggleAutoClick: () => this.toggleAutoClick(),
+      onToggleAutoClick: () => this.toggleAutoClickEnabled(),
     };
   }
 }

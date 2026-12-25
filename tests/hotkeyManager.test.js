@@ -76,7 +76,7 @@ test('HotkeyManager reports conflicts and duplicates without dropping valid hotk
   assert.deepEqual(registered, ['CommandOrControl+Shift+Space']);
 });
 
-test('HotkeyManager registers autoClick alongside quiz shortcuts and detects collision', () => {
+test('HotkeyManager registers only solve, toggleVisibility, and toggleMove (no autoClick hotkey)', () => {
   const active = new Map();
   const mockGlobalShortcut = {
     register: (acc, fn) => {
@@ -97,14 +97,8 @@ test('HotkeyManager registers autoClick alongside quiz shortcuts and detects col
     { solve: () => {}, toggleVisibility: () => {}, toggleMove: () => {}, autoClick: () => {} }
   );
   assert.equal(okRes.ok, true);
-  assert.equal(active.size, 4);
-
-  const dupRes = mgr.registerAll(
-    { solve: 'F5', autoClick: 'F5' },
-    { solve: () => {}, autoClick: () => {} }
-  );
-  assert.equal(dupRes.ok, false);
-  assert.equal(dupRes.failures[0].key, 'autoClick');
+  assert.equal(active.size, 3);
+  assert.equal(active.has('F6'), false);
 });
 
 test('parseMouseHotkey parses Mouse 4/5 with optional modifiers and rejects keyboard keys', () => {
@@ -137,18 +131,16 @@ test('HotkeyManager binds Mouse 4/5 only for solve, dispatches trigger, swallows
       solve: 'CommandOrControl+Mouse5',
       toggleVisibility: 'CommandOrControl+Shift+H',
       toggleMove: 'CommandOrControl+Shift+M',
-      autoClick: 'F6',
     },
     {
       solve: () => { solveCalls += 1; },
       toggleVisibility: () => {},
       toggleMove: () => {},
-      autoClick: () => {},
     }
   );
 
   assert.equal(res.ok, true);
-  assert.equal(activeKeys.size, 3);
+  assert.equal(activeKeys.size, 2);
   mockMouse.emitLine('READY');
   assert.deepEqual(mockMouse.sent, ['SET 2 1 0 0']);
 
@@ -161,8 +153,8 @@ test('HotkeyManager binds Mouse 4/5 only for solve, dispatches trigger, swallows
   assert.equal(solveCalls, 1);
 
   const rejectNonSolve = mgr.registerAll(
-    { solve: 'F5', autoClick: 'Mouse4' },
-    { solve: () => {}, autoClick: () => {} }
+    { solve: 'F5', toggleVisibility: 'Mouse4' },
+    { solve: () => {}, toggleVisibility: () => {} }
   );
   assert.equal(rejectNonSolve.ok, false);
   assert.equal(rejectNonSolve.failures[0].reason, 'mouse_only_solve');

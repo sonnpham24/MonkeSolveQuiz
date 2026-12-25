@@ -1,5 +1,5 @@
 const path = require('path');
-const { validateClickConfig } = require('./clickConfig');
+const { DEFAULT_HOLD_MS, DEFAULT_INTERVAL_MS } = require('./clickConfig');
 const { createPowershellWorker } = require('./psWorkerTransport');
 
 function createPowershellTransport() {
@@ -14,8 +14,8 @@ class AutoClickEngine {
     this.readyPromise = null;
     this.disposed = false;
     this.state = {
+      armed: false,
       running: false,
-      clicks: 0,
       error: null,
     };
   }
@@ -48,19 +48,12 @@ class AutoClickEngine {
           }
           return;
         }
-        if (line.startsWith('COUNT ')) {
-          const n = Number(line.slice(6));
-          if (Number.isFinite(n)) {
-            this.emitState({ clicks: n });
-          }
+        if (line === 'ACTIVE 1') {
+          this.emitState({ running: true });
           return;
         }
-        if (line.startsWith('DONE ')) {
-          const n = Number(line.slice(5));
-          this.emitState({
-            running: false,
-            clicks: Number.isFinite(n) ? n : this.state.clicks,
-          });
+        if (line === 'ACTIVE 0') {
+          this.emitState({ running: false });
           return;
         }
         if (line.startsWith('ERR ')) {
@@ -78,7 +71,7 @@ class AutoClickEngine {
           }
           reject(new Error(msg));
         } else {
-          this.emitState({ running: false, error: msg });
+          this.emitState({ armed: false, running: false, error: msg });
         }
       });
 
@@ -90,8 +83,8 @@ class AutoClickEngine {
         if (!settled) {
           settled = true;
           reject(new Error('AutoClick worker đã thoát đột ngột'));
-        } else if (this.state.running) {
-          this.emitState({ running: false });
+        } else if (this.state.armed || this.state.running) {
+          this.emitState({ armed: false, running: false });
         }
       });
     });
@@ -104,61 +97,41 @@ class AutoClickEngine {
     return this.ensureWorker().then(() => true, () => false);
   }
 
-  async start(config) {
+  async arm(config = {}) {
     if (this.disposed) return false;
-    if (this.state.running) return false;
+    const holdMs = Math.max(100, Math.round(Number(config?.holdMs) || DEFAULT_HOLD_MS));
+    const intervalMs = Math.max(10, Math.round(Number(config?.intervalMs) || DEFAULT_INTERVAL_MS));
 
-    const check = validateClickConfig(config);
-    if (!check.valid) {
-      this.emitState({ running: false, error: check.error });
-      return false;
-    }
-
-    this.emitState({ running: true, clicks: 0, error: null });
+    this.emitState({ armed: true, error: null });
 
     try {
       await this.ensureWorker();
-      if (!this.state.running || this.disposed || !this.transport) {
+      if (!this.state.armed || this.disposed || !this.transport) {
         return false;
       }
-
-      const isDouble = config.clickType === 'double' ? 1 : 0;
-      const repeatCount = config.repeatMode === 'count' ? Math.max(1, Math.round(config.repeatCount)) : 0;
-      const isFixed = config.positionMode === 'fixed' ? 1 : 0;
-      const x = Math.round(Number(config.fixedX) || 0);
-      const y = Math.round(Number(config.fixedY) || 0);
-
-      this.transport.send(`START ${check.intervalMs} ${isDouble} ${repeatCount} ${isFixed} ${x} ${y}`);
+      this.transport.send(`ARM ${holdMs} ${intervalMs}`);
       return true;
     } catch (err) {
-      this.emitState({ running: false, error: err?.message || 'Không khởi chạy được AutoClicker' });
+      this.emitState({ armed: false, running: false, error: err?.message || 'Không khởi chạy được AutoClicker' });
       return false;
     }
   }
 
-  stop() {
-    if (!this.state.running && !this.transport) {
+  disarm() {
+    if (!this.state.armed && !this.state.running) {
       return false;
     }
-    this.emitState({ running: false });
+    this.emitState({ armed: false, running: false });
     if (this.transport) {
-      this.transport.send('STOP');
+      this.transport.send('DISARM');
     }
     return true;
-  }
-
-  async toggle(config) {
-    if (this.state.running) {
-      this.stop();
-      return false;
-    }
-    return this.start(config);
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.emitState({ running: false });
+    this.emitState({ armed: false, running: false });
     if (this.transport) {
       this.transport.dispose();
       this.transport = null;

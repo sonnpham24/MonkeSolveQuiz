@@ -19,8 +19,10 @@ test('ConfigStore returns defaults when config file does not exist', () => {
     assert.deepEqual(cfg, DEFAULT_CONFIG);
     assert.equal(cfg.useSearchGrounding, false);
     assert.equal(cfg.hotkeys.solve, 'F5');
+    assert.equal(cfg.autoClick.enabled, true);
+    assert.equal(cfg.autoClick.holdMs, 500);
     assert.equal(cfg.autoClick.cps, 100);
-    assert.equal(cfg.autoClick.hotkey, 'F6');
+    assert.equal(cfg.autoClick.hotkey, undefined);
     assert.equal(cfg.overlay.corner, 'br');
     assert.equal(cfg.overlay.x, null);
     assert.equal(cfg.overlay.y, null);
@@ -169,5 +171,17 @@ test('ConfigStore encrypts secondaryApiKey cleanly and clears stale ciphertext w
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('sanitizeConfig migrates legacy autoClick config and respects enabled flag', () => {
+  const migrated = sanitizeConfig({
+    autoClick: { rateMode: 'cps', cps: 45, clickType: 'double', hotkey: 'F6', enabled: false },
+  });
+  assert.deepEqual(migrated.autoClick, {
+    enabled: false,
+    holdMs: 500,
+    cps: 100,
+    intervalMs: 10,
+  });
 });
 

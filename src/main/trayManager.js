@@ -105,7 +105,7 @@ class TrayManager {
     this.tray.on('double-click', () => this.handlers?.onOpenSetup?.());
   }
 
-  refresh({ mode, overlayVisible, overlayUnlocked, autoClickRunning = false }) {
+  refresh({ mode, overlayVisible, overlayUnlocked, autoClickEnabled = true }) {
     if (!this.tray) return;
     const isActive = mode === 'active';
     const menu = this.Menu.buildFromTemplate([
@@ -120,7 +120,9 @@ class TrayManager {
         click: () => this.handlers?.onSolve?.(),
       },
       {
-        label: autoClickRunning ? 'Dừng AutoClick' : 'Bật AutoClick',
+        label: 'Giữ chuột trái AutoClick (0.5s)',
+        type: 'checkbox',
+        checked: Boolean(autoClickEnabled),
         click: () => this.handlers?.onToggleAutoClick?.(),
       },
       {

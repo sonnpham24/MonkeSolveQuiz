@@ -72,16 +72,20 @@ test('createIcoBuffer produces a valid multi-size Windows ICO header and entries
   assert.equal(ico.readUInt8(6 + 16 * 3), 0); // 256px encoded as 0 in ICO spec
 });
 
-test('AutoClicker UI tab and Win32 SendInput worker script are present and valid', () => {
+test('Launcher removes AutoClicker tab, pins Start action bar, and Win32 hold worker uses WH_MOUSE_LL + SendInput', () => {
   const launcherHtml = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/index.html'), 'utf8');
-  assert.match(launcherHtml, /id="panelClicker"/);
-  assert.match(launcherHtml, /id="acRateInput"[^>]*value="100"/);
+  const launcherCss = fs.readFileSync(path.join(ROOT, 'src/renderer/launcher/launcher.css'), 'utf8');
+  assert.equal(/id="panelClicker"|id="tabClickerBtn"/.test(launcherHtml), false);
+  assert.match(launcherHtml, /id="acEnabledToggle"/);
+  assert.match(launcherHtml, /id="startBtn"/);
+  assert.match(launcherCss, /\.shell\s*\{[\s\S]*height:\s*100vh/);
+  assert.match(launcherCss, /\.studio\s*\{[\s\S]*overflow-y:\s*auto/);
 
   const workerPs1 = fs.readFileSync(path.join(ROOT, 'src/main/win32ClickWorker.ps1'), 'utf8');
+  assert.match(workerPs1, /WH_MOUSE_LL/);
+  assert.match(workerPs1, /LLMHF_INJECTED/);
   assert.match(workerPs1, /SendInput/);
-  assert.match(workerPs1, /SetCursorPos/);
   assert.match(workerPs1, /timeBeginPeriod/);
-  assert.match(workerPs1, /SetProcessDpiAwarenessContext/);
 });
 
 test('Answer overlay and Launcher live preview use white background with high-contrast dark text', () => {
@@ -100,7 +104,7 @@ test('Launcher enables Mouse 4/5 capture exclusively on hkSolve and guards app-c
 
   assert.match(launcherJs, /mouseEventToAccelerator/);
   assert.match(launcherJs, /bindHotkeyField\(el\.hkSolve,[^\n]*allowMouse:\s*true/);
-  assert.equal(/^bindHotkeyField\(el\.(hkVisibility|hkMove|acHotkeyInput),[^\n]*allowMouse:\s*true/m.test(launcherJs), false);
+  assert.equal(/^bindHotkeyField\(el\.(hkVisibility|hkMove),[^\n]*allowMouse:\s*true/m.test(launcherJs), false);
   assert.match(windowMgrJs, /app-command/);
 });
 

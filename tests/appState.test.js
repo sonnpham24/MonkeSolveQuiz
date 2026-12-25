@@ -137,43 +137,64 @@ test('AppStateController does not auto-copy on no_question or when autoCopy is d
   assert.deepEqual(h.clipboardWrites, []);
 });
 
-test('AppStateController toggles AutoClick in active stealth mode without altering Quiz Overlay', async () => {
+test('AppStateController arms hold-to-AutoClick in active stealth mode, disarms while unlocked or disabled, and supports concurrent solving', async () => {
   const h = createHarness();
-  let autoClickRunning = false;
-  let toggleCount = 0;
+  let armed = false;
+  let armCalls = 0;
+  let disarmCalls = 0;
+  let resolveCapture = null;
 
   const autoClickEngine = {
-    getState: () => ({ running: autoClickRunning, clicks: 0, error: null }),
-    toggle: async () => {
-      toggleCount += 1;
-      autoClickRunning = !autoClickRunning;
-      return autoClickRunning;
+    arm: async () => {
+      armCalls += 1;
+      armed = true;
+      return true;
     },
-    start: async () => true,
-    stop: () => {
-      const was = autoClickRunning;
-      autoClickRunning = false;
-      return was;
+    disarm: () => {
+      disarmCalls += 1;
+      armed = false;
+      return true;
     },
   };
 
   const ctrl = new AppStateController({
     ...h,
-    captureService: { capture: async () => Buffer.from('img') },
-    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'A' }) },
+    captureService: {
+      capture: () => new Promise((r) => { resolveCapture = r; }),
+    },
+    solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'C. Mars' }) },
     autoClickEngine,
   });
 
-  ctrl.startActive();
-  const overlayCountBefore = h.overlayStates.length;
+  // In setup mode, autoClick stays disarmed.
+  assert.equal(armed, false);
 
-  await ctrl.toggleAutoClick();
-  assert.equal(toggleCount, 1);
-  assert.equal(autoClickRunning, true);
-  assert.equal(h.overlayStates.length, overlayCountBefore);
+  ctrl.startActive();
+  assert.equal(armed, true);
+  assert.equal(armCalls, 1);
+
+  // Concurrent quiz solve works cleanly while hold-to-AutoClick stays armed.
+  const solvePromise = ctrl.solveCurrentScreen();
+  assert.equal(armed, true);
+  resolveCapture(Buffer.from('img'));
+  await solvePromise;
+  assert.equal(h.overlayStates.at(-1).text, 'C. Mars');
+
+  // Unlocking overlay drag disarms hold-to-AutoClick, locking re-arms it.
+  ctrl.toggleOverlayUnlock();
+  assert.equal(armed, false);
+  ctrl.toggleOverlayUnlock();
+  assert.equal(armed, true);
+
+  // Tray toggle disables/enables hold-to-AutoClick persistently.
+  assert.equal(ctrl.toggleAutoClickEnabled(), false);
+  assert.equal(armed, false);
+  assert.equal(ctrl.toggleAutoClickEnabled(), true);
+  assert.equal(armed, true);
 
   ctrl.openSetup();
-  assert.equal(autoClickRunning, false);
+  assert.equal(armed, false);
+  assert.ok(disarmCalls >= 2);
 });
 
 test('AppStateController saves overlay bounds when locking after drag', () => {
@@ -200,7 +221,7 @@ test('AppStateController saves overlay bounds when locking after drag', () => {
   assert.equal(launcherConfigs.at(-1).overlay.x, 888);
 });
 
-test('AppStateController caches config, prewarms workers on startActive, and toggles F6 while F5 solves', async () => {
+test('AppStateController caches config and prewarms CaptureService on startActive without hitting disk on F5', async () => {
   const h = createHarness();
   let loadCalls = 0;
   const origLoad = h.configStore.load;
@@ -210,39 +231,21 @@ test('AppStateController caches config, prewarms workers on startActive, and tog
   };
 
   let capturePrewarmed = 0;
-  let clickPrewarmed = 0;
-  let resolveCapture = null;
-  let clickRunning = false;
 
   const ctrl = new AppStateController({
     ...h,
     captureService: {
       prewarm: async () => { capturePrewarmed += 1; return true; },
-      capture: () => new Promise((r) => { resolveCapture = r; }),
+      capture: async () => Buffer.from('img'),
     },
     solver: { solveQuizImage: async () => ({ status: 'ok', answer: 'C. Mars' }) },
-    autoClickEngine: {
-      prewarm: async () => { clickPrewarmed += 1; return true; },
-      getState: () => ({ running: clickRunning, clicks: 0, error: null }),
-      toggle: async () => { clickRunning = !clickRunning; return clickRunning; },
-      stop: () => { clickRunning = false; return true; },
-    },
   });
 
   ctrl.startActive();
   assert.equal(capturePrewarmed, 1);
-  assert.equal(clickPrewarmed, 1);
   assert.equal(loadCalls, 1);
 
-  const solvePromise = ctrl.solveCurrentScreen();
-  assert.equal(loadCalls, 1);
-
-  // User presses F6 immediately while F5 is waiting for capture/solver
-  await ctrl.toggleAutoClick();
-  assert.equal(clickRunning, true);
-
-  resolveCapture(Buffer.from('img'));
-  await solvePromise;
+  await ctrl.solveCurrentScreen();
   assert.equal(h.overlayStates.at(-1).text, 'C. Mars');
   assert.equal(loadCalls, 1);
 });

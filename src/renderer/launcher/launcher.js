@@ -1,9 +1,4 @@
 const el = {
-  tabQuizBtn: document.getElementById('tabQuizBtn'),
-  tabClickerBtn: document.getElementById('tabClickerBtn'),
-  panelQuiz: document.getElementById('panelQuiz'),
-  panelClicker: document.getElementById('panelClicker'),
-
   apiKeyInput: document.getElementById('apiKeyInput'),
   toggleKeyBtn: document.getElementById('toggleKeyBtn'),
   testKeyBtn: document.getElementById('testKeyBtn'),
@@ -35,51 +30,19 @@ const el = {
   previewOverlay: document.getElementById('previewOverlay'),
   versionBadge: document.getElementById('versionBadge'),
   updateBtn: document.getElementById('updateBtn'),
+  acEnabledToggle: document.getElementById('acEnabledToggle'),
   startError: document.getElementById('startError'),
   startBtn: document.getElementById('startBtn'),
-
-  acModeCps: document.getElementById('acModeCps'),
-  acModeInterval: document.getElementById('acModeInterval'),
-  acRateInput: document.getElementById('acRateInput'),
-  acRateSummary: document.getElementById('acRateSummary'),
-  acClickSingle: document.getElementById('acClickSingle'),
-  acClickDouble: document.getElementById('acClickDouble'),
-  acRepeatInfinite: document.getElementById('acRepeatInfinite'),
-  acRepeatCount: document.getElementById('acRepeatCount'),
-  acRepeatInput: document.getElementById('acRepeatInput'),
-  acPosCursor: document.getElementById('acPosCursor'),
-  acPosFixed: document.getElementById('acPosFixed'),
-  acPickPointBtn: document.getElementById('acPickPointBtn'),
-  acFixedX: document.getElementById('acFixedX'),
-  acFixedY: document.getElementById('acFixedY'),
-  acHotkeyInput: document.getElementById('acHotkeyInput'),
-  acStatusBadge: document.getElementById('acStatusBadge'),
-  acClickCount: document.getElementById('acClickCount'),
-  acProfileSummary: document.getElementById('acProfileSummary'),
-  acError: document.getElementById('acError'),
-  acToggleBtn: document.getElementById('acToggleBtn'),
 };
 
 let currentConfig = null;
 let previewCorner = 'br';
 let updaterState = { status: 'idle' };
-let autoClickState = { running: false, clicks: 0, error: null };
 let cachedPrimaryWorkArea = null;
 
 function formatAcceleratorLabel(acc) {
   return (acc || '').replace(/CommandOrControl/g, 'Ctrl');
 }
-
-function setActiveTab(tab) {
-  const isQuiz = tab === 'quiz';
-  el.tabQuizBtn.classList.toggle('is-active', isQuiz);
-  el.tabClickerBtn.classList.toggle('is-active', !isQuiz);
-  el.panelQuiz.hidden = !isQuiz;
-  el.panelClicker.hidden = isQuiz;
-}
-
-el.tabQuizBtn.addEventListener('click', () => setActiveTab('quiz'));
-el.tabClickerBtn.addEventListener('click', () => setActiveTab('clicker'));
 
 function updatePreview() {
   const opacity = Number(el.opacityRange.value) / 100;
@@ -89,67 +52,6 @@ function updatePreview() {
   el.previewOverlay.style.fontSize = `${Math.min(18, fontSize)}px`;
   el.previewOverlay.style.maxWidth = `${Math.round(maxWidth * 0.58)}px`;
   el.previewOverlay.className = `preview-overlay pos-${previewCorner}`;
-}
-
-function updateRateSummary(ac) {
-  if (!ac) return;
-  if (ac.rateMode === 'interval') {
-    const ms = Math.max(10, Math.min(3_600_000, Math.round(Number(ac.intervalMs) || 10)));
-    const cps = Math.round((1000 / ms) * 100) / 100;
-    el.acRateSummary.textContent = `≈ ${cps} CPS`;
-  } else {
-    const cps = Math.max(0.01, Math.min(100, Number(ac.cps) || 100));
-    const ms = Math.max(10, Math.round(1000 / cps));
-    el.acRateSummary.textContent = `${ms} ms`;
-  }
-}
-
-function renderAutoClickConfig(ac) {
-  if (!ac) return;
-  const isInterval = ac.rateMode === 'interval';
-  el.acModeCps.checked = !isInterval;
-  el.acModeInterval.checked = isInterval;
-  el.acRateInput.min = isInterval ? '10' : '0.01';
-  el.acRateInput.max = isInterval ? '3600000' : '100';
-  el.acRateInput.step = isInterval ? '1' : 'any';
-  el.acRateInput.value = String(isInterval ? ac.intervalMs : ac.cps);
-  updateRateSummary(ac);
-
-  el.acClickSingle.checked = ac.clickType !== 'double';
-  el.acClickDouble.checked = ac.clickType === 'double';
-
-  const isCount = ac.repeatMode === 'count';
-  el.acRepeatInfinite.checked = !isCount;
-  el.acRepeatCount.checked = isCount;
-  el.acRepeatInput.disabled = !isCount;
-  el.acRepeatInput.value = String(ac.repeatCount ?? 100);
-
-  const isFixed = ac.positionMode === 'fixed';
-  el.acPosCursor.checked = !isFixed;
-  el.acPosFixed.checked = isFixed;
-  el.acFixedX.value = String(ac.fixedX ?? 0);
-  el.acFixedY.value = String(ac.fixedY ?? 0);
-
-  const acKeyLabel = formatAcceleratorLabel(ac.hotkey || 'F6');
-  el.acHotkeyInput.value = acKeyLabel;
-
-  const rateText = isInterval ? `${ac.intervalMs} ms` : `${ac.cps} CPS`;
-  const clickText = ac.clickType === 'double' ? 'Đúp' : 'Đơn';
-  const posText = isFixed ? `(${ac.fixedX}, ${ac.fixedY})` : 'Theo con trỏ';
-  el.acProfileSummary.textContent = `${rateText} · ${clickText} · ${posText}`;
-  renderAutoClickState(autoClickState);
-}
-
-function renderAutoClickState(state) {
-  if (!state) return;
-  autoClickState = state;
-  el.acClickCount.textContent = String(state.clicks ?? 0);
-  el.acError.textContent = state.error || '';
-  el.acStatusBadge.textContent = state.running ? 'Đang chạy' : 'Đang dừng';
-  el.acStatusBadge.classList.toggle('ac-status-running', Boolean(state.running));
-
-  const acKey = formatAcceleratorLabel(currentConfig?.autoClick?.hotkey || el.acHotkeyInput.value || 'F6');
-  el.acToggleBtn.textContent = state.running ? `Dừng AutoClick (${acKey})` : `Bắt đầu AutoClick (${acKey})`;
 }
 
 function computeCornerCoords(corner, maxWidth, workArea) {
@@ -275,13 +177,12 @@ function renderConfig(cfg) {
   el.excludeCaptureToggle.checked = Boolean(cfg.overlay.excludeFromCapture);
 
   const solveLabel = formatAcceleratorLabel(cfg.hotkeys.solve);
-  const acLabel = formatAcceleratorLabel(cfg.autoClick?.hotkey || 'F6');
   el.hkSolve.value = solveLabel;
   el.hkVisibility.value = formatAcceleratorLabel(cfg.hotkeys.toggleVisibility);
   el.hkMove.value = formatAcceleratorLabel(cfg.hotkeys.toggleMove);
-  el.hotkeyHint.textContent = `Phím giải: ${solveLabel} · AutoClick: ${acLabel}`;
+  el.hotkeyHint.textContent = `Phím giải: ${solveLabel}`;
+  el.acEnabledToggle.checked = cfg.autoClick?.enabled !== false;
 
-  renderAutoClickConfig(cfg.autoClick);
   updatePreview();
 }
 
@@ -514,77 +415,9 @@ el.excludeCaptureToggle.addEventListener('change', () => {
 bindHotkeyField(el.hkSolve, (acc) => patchConfig({ hotkeys: { solve: acc } }), { allowMouse: true });
 bindHotkeyField(el.hkVisibility, (acc) => patchConfig({ hotkeys: { toggleVisibility: acc } }));
 bindHotkeyField(el.hkMove, (acc) => patchConfig({ hotkeys: { toggleMove: acc } }));
-bindHotkeyField(el.acHotkeyInput, (acc) => patchConfig({ autoClick: { hotkey: acc } }));
 
-el.acModeCps.addEventListener('change', () => {
-  if (!el.acModeCps.checked || !currentConfig) return;
-  const ms = Math.max(10, Math.round(Number(currentConfig.autoClick.intervalMs) || 10));
-  const cps = Math.round((1000 / ms) * 100) / 100;
-  patchConfig({ autoClick: { rateMode: 'cps', cps } });
-});
-
-el.acModeInterval.addEventListener('change', () => {
-  if (!el.acModeInterval.checked || !currentConfig) return;
-  const cps = Math.max(0.01, Math.min(100, Number(currentConfig.autoClick.cps) || 100));
-  const intervalMs = Math.max(10, Math.round(1000 / cps));
-  patchConfig({ autoClick: { rateMode: 'interval', intervalMs } });
-});
-
-el.acRateInput.addEventListener('change', () => {
-  const isInterval = el.acModeInterval.checked;
-  const val = Number(el.acRateInput.value);
-  if (isInterval) {
-    patchConfig({ autoClick: { rateMode: 'interval', intervalMs: val } });
-  } else {
-    patchConfig({ autoClick: { rateMode: 'cps', cps: val } });
-  }
-});
-
-el.acClickSingle.addEventListener('change', () => {
-  if (el.acClickSingle.checked) patchConfig({ autoClick: { clickType: 'single' } });
-});
-
-el.acClickDouble.addEventListener('change', () => {
-  if (el.acClickDouble.checked) patchConfig({ autoClick: { clickType: 'double' } });
-});
-
-el.acRepeatInfinite.addEventListener('change', () => {
-  if (el.acRepeatInfinite.checked) patchConfig({ autoClick: { repeatMode: 'infinite' } });
-});
-
-el.acRepeatCount.addEventListener('change', () => {
-  if (el.acRepeatCount.checked) patchConfig({ autoClick: { repeatMode: 'count' } });
-});
-
-el.acRepeatInput.addEventListener('change', () => {
-  patchConfig({ autoClick: { repeatCount: Number(el.acRepeatInput.value) } });
-});
-
-el.acPosCursor.addEventListener('change', () => {
-  if (el.acPosCursor.checked) patchConfig({ autoClick: { positionMode: 'cursor' } });
-});
-
-el.acPosFixed.addEventListener('change', () => {
-  if (el.acPosFixed.checked) patchConfig({ autoClick: { positionMode: 'fixed' } });
-});
-
-el.acFixedX.addEventListener('change', () => {
-  patchConfig({ autoClick: { fixedX: Number(el.acFixedX.value) } });
-});
-
-el.acFixedY.addEventListener('change', () => {
-  patchConfig({ autoClick: { fixedY: Number(el.acFixedY.value) } });
-});
-
-el.acPickPointBtn.addEventListener('click', async () => {
-  if (!window.monkeLauncher) return;
-  const updated = await window.monkeLauncher.pickClickPoint();
-  if (updated) renderConfig(updated);
-});
-
-el.acToggleBtn.addEventListener('click', async () => {
-  if (!window.monkeLauncher) return;
-  await window.monkeLauncher.toggleAutoClick();
+el.acEnabledToggle.addEventListener('change', () => {
+  patchConfig({ autoClick: { enabled: el.acEnabledToggle.checked } });
 });
 
 function renderUpdaterState(state) {
@@ -629,6 +462,9 @@ el.startBtn.addEventListener('click', async () => {
       autoCopy: el.autoCopyToggle.checked,
       excludeFromCapture: el.excludeCaptureToggle.checked,
     },
+    autoClick: {
+      enabled: el.acEnabledToggle.checked,
+    },
   });
   const res = await window.monkeLauncher.startActive();
   if (res && !res.ok) {
@@ -658,6 +494,4 @@ if (window.monkeLauncher) {
   });
   window.monkeLauncher.getUpdaterState().then(renderUpdaterState);
   window.monkeLauncher.onUpdaterStatus(renderUpdaterState);
-  window.monkeLauncher.getAutoClickState().then(renderAutoClickState);
-  window.monkeLauncher.onAutoClickState(renderAutoClickState);
 }

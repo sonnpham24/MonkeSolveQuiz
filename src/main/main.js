@@ -63,8 +63,7 @@ if (!gotLock) {
     });
 
     autoClickEngine = new AutoClickEngine({
-      onState: (state) => {
-        windowManager?.sendLauncherAutoClickState(state);
+      onState: () => {
         controller?.refreshTray();
       },
     });
@@ -98,31 +97,9 @@ if (!gotLock) {
     ipcMain.handle('updater:get-state', () => updaterManager.getState());
     ipcMain.handle('updater:check', () => updaterManager.checkForUpdates(true));
     ipcMain.handle('updater:install', () => updaterManager.installUpdate());
-    ipcMain.handle('autoclick:get-state', () => controller.getAutoClickState());
-    ipcMain.handle('autoclick:toggle', () => controller.toggleAutoClick());
-    ipcMain.handle('autoclick:start', () => controller.startAutoClick());
-    ipcMain.handle('autoclick:stop', () => controller.stopAutoClick());
     ipcMain.handle('hotkeys:pause', () => controller.pauseHotkeys());
     ipcMain.handle('hotkeys:resume', () => controller.resumeHotkeys());
 
-    ipcMain.handle('autoclick:pick-point', async () => {
-      controller.pauseHotkeys();
-      windowManager.hideLauncher();
-      const dipPoint = await windowManager.openRegionSelector('point');
-      windowManager.showLauncher();
-      controller.resumeHotkeys();
-      if (dipPoint && Number.isFinite(dipPoint.x) && Number.isFinite(dipPoint.y)) {
-        const physical = screen.dipToScreenPoint({ x: dipPoint.x, y: dipPoint.y });
-        return controller.updateConfig({
-          autoClick: {
-            positionMode: 'fixed',
-            fixedX: Math.round(physical.x),
-            fixedY: Math.round(physical.y),
-          },
-        }).config;
-      }
-      return controller.getConfig();
-    });
     ipcMain.handle('app:get-displays', () => {
       const primary = screen.getPrimaryDisplay();
       return {
