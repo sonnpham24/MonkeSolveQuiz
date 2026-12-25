@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const { AutoClickEngine } = require('../src/main/autoClickEngine');
 const { DEFAULT_AUTO_CLICK_CONFIG } = require('../src/main/clickConfig');
+const { createStderrFilter } = require('../src/main/psWorkerTransport');
 
 function createMockTransport() {
   const sent = [];
@@ -90,4 +91,37 @@ test('AutoClickEngine prewarm compiles early and recovers if first boot errors',
   secondMock.emitLine('READY');
   assert.equal(await armPromise, true);
   assert.deepEqual(secondMock.sent, ['ARM 500 10']);
+});
+
+test('AutoClickEngine handles HOOKED cleanly and surfaces HOOK_ERR failures', async () => {
+  const mock = createMockTransport();
+  const engine = new AutoClickEngine({ createTransport: () => mock.transport });
+
+  const armPromise = engine.arm(DEFAULT_AUTO_CLICK_CONFIG);
+  mock.emitLine('READY');
+  assert.equal(await armPromise, true);
+
+  mock.emitLine('HOOKED');
+  assert.equal(engine.getState().armed, true);
+  assert.equal(engine.getState().error, null);
+
+  mock.emitLine('HOOK_ERR 5');
+  assert.equal(engine.getState().armed, false);
+  assert.match(engine.getState().error, /Hook chuột thất bại \(5\)/);
+});
+
+test('createStderrFilter ignores chunked PowerShell CLIXML progress but reports real errors', () => {
+  const errors = [];
+  const push = createStderrFilter((msg) => errors.push(msg));
+
+  push('#< CLIXML\r\n');
+  push('<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04">');
+  push('<Obj S="progress" RefId="0"><MS><I64 N="SourceId">1</I64></MS></Obj></Objs>\r\n');
+  assert.deepEqual(errors, []);
+
+  push('#< CLIXML\r\n<Objs Version="1.1.0.1"><Obj S="error" RefId="0"><ToString>Access denied</ToString></Obj></Objs>');
+  assert.deepEqual(errors, ['Access denied']);
+
+  push('Unhandled exception\n');
+  assert.deepEqual(errors, ['Access denied', 'Unhandled exception']);
 });

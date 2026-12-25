@@ -63,8 +63,16 @@ if (!gotLock) {
     });
 
     autoClickEngine = new AutoClickEngine({
-      onState: () => {
+      onState: (state) => {
         controller?.refreshTray();
+        if (controller?.mode === 'active' && state?.error) {
+          controller.pushOverlayState({
+            status: 'error',
+            text: `AutoClick lỗi: ${state.error}`,
+            unlocked: controller.overlayUnlocked,
+            copied: false,
+          });
+        }
       },
     });
 
@@ -164,6 +172,7 @@ if (!gotLock) {
 
     windowManager.showLauncher();
     controller.syncSetupHotkeys();
+    autoClickEngine.prewarm().catch(() => {});
     if (app.isPackaged) {
       updaterManager.checkForUpdates(false);
     }

@@ -56,6 +56,14 @@ class AutoClickEngine {
           this.emitState({ running: false });
           return;
         }
+        if (line === 'HOOKED') {
+          return;
+        }
+        if (line.startsWith('HOOK_ERR ')) {
+          const code = line.slice(9).trim();
+          this.emitState({ armed: false, running: false, error: `Hook chuột thất bại (${code || 'unknown'})` });
+          return;
+        }
         if (line.startsWith('ERR ')) {
           const msg = line.slice(4).trim();
           this.emitState({ running: false, error: msg || 'Lỗi AutoClick' });

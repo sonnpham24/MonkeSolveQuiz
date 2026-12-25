@@ -1,3 +1,4 @@
+$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 
 $code = @'
@@ -77,6 +78,21 @@ public static class MonkeClickWorker
         public ushort wParamL;
         public ushort wParamH;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public POINT pt;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
@@ -182,6 +198,15 @@ public static class MonkeClickWorker
                     IntPtr hMod = GetModuleHandle(curMod != null ? curMod.ModuleName : null);
                     _hookId = SetWindowsHookEx(WH_MOUSE_LL, HookDelegate, hMod, 0);
                 }
+                if (_hookId == IntPtr.Zero)
+                {
+                    Console.WriteLine("HOOK_ERR " + Marshal.GetLastWin32Error());
+                }
+                else
+                {
+                    Console.WriteLine("HOOKED");
+                }
+                Console.Out.Flush();
             }
             else if (!wantHook && _hookId != IntPtr.Zero)
             {
@@ -292,8 +317,17 @@ public static class MonkeClickWorker
         Thread hookThread = new Thread(() =>
         {
             _hookThreadId = GetCurrentThreadId();
+            MSG initMsg;
+            PeekMessage(out initMsg, IntPtr.Zero, 0, 0, 0);
             hookCtx = new HookContext();
             Application.AddMessageFilter(new HookMessageFilter(hookCtx));
+            EventHandler onIdle = null;
+            onIdle = (s, e) =>
+            {
+                Application.Idle -= onIdle;
+                hookCtx.SyncHook();
+            };
+            Application.Idle += onIdle;
             hookReady.Set();
             Application.Run(hookCtx);
             if (_hookId != IntPtr.Zero)
@@ -347,7 +381,11 @@ public static class MonkeClickWorker
                     _physicalDown = false;
                     Interlocked.Increment(ref _holdSeq);
                     _armed = true;
-                    if (_hookThreadId != 0) PostThreadMessage(_hookThreadId, WM_APP_SYNC_HOOK, IntPtr.Zero, IntPtr.Zero);
+                    if (_hookThreadId != 0 && !PostThreadMessage(_hookThreadId, WM_APP_SYNC_HOOK, IntPtr.Zero, IntPtr.Zero))
+                    {
+                        Thread.Sleep(10);
+                        PostThreadMessage(_hookThreadId, WM_APP_SYNC_HOOK, IntPtr.Zero, IntPtr.Zero);
+                    }
                 }
             }
         }

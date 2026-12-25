@@ -152,7 +152,21 @@ class AppStateController {
     if (!this.autoClickEngine) return false;
     const shouldArm = this.mode === 'active' && !this.overlayUnlocked && config.autoClick?.enabled !== false;
     if (shouldArm) {
-      this.autoClickEngine.arm?.(config.autoClick)?.catch?.(() => {});
+      Promise.resolve(this.autoClickEngine.arm?.(config.autoClick))
+        .then((ok) => {
+          if (!ok && this.mode === 'active' && !this.overlayUnlocked && config.autoClick?.enabled !== false) {
+            const err = this.autoClickEngine.getState?.().error;
+            if (err) {
+              this.pushOverlayState({
+                status: 'error',
+                text: `AutoClick lỗi: ${err}`,
+                unlocked: this.overlayUnlocked,
+                copied: false,
+              });
+            }
+          }
+        })
+        .catch(() => {});
       return true;
     }
     this.autoClickEngine.disarm?.();
